@@ -220,7 +220,8 @@
     if (!sub) return 'var(--text2)';
     if (sub.color) return sub.color;
     const g = C.GROUPS.find((x) => x.id === sub.group);
-    return g ? `var(${g.cssVar})` : 'var(--text2)';
+    const fallback = g ? `var(${g.cssVar})` : 'var(--text2)';
+    return /^[A-Z]{2}\d{2}$/.test(sub.id) ? `var(--s-${sub.id}, ${fallback})` : fallback; // cor própria de cada disciplina (css/styles.css)
   };
   ui.groupColor = (gid) => { const g = C.GROUPS.find((x) => x.id === gid); return g ? `var(${g.cssVar})` : 'var(--text2)'; };
   ui.bar = (pct, o = {}) => {

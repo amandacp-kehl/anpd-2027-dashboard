@@ -12,6 +12,8 @@
   --blue: #60A5FA; --violet: #A78BFA; --green: #34D399; --orange: #FBBF24; --red: #FB7185;
   --on-accent: #0B1120; --hover: rgba(255, 255, 255, .05); --focus: #93C5FD; --accent: var(--blue);
   --shadow: 0 1px 2px rgba(0, 0, 0, .25), 0 10px 30px rgba(0, 0, 0, .22);
+  /* cor de cada disciplina (CB = tons claros, CE = tons vivos) */
+  --s-CB01: #FCA5A5; --s-CB02: #86EFAC; --s-CB03: #D8B4FE; --s-CB04: #FDBA74; --s-CB05: #93C5FD; --s-CB06: #F9A8D4; --s-CB07: #FDE68A; --s-CB08: #5EEAD4; --s-CB09: #D9F99D; --s-CE01: #3B82F6; --s-CE02: #F97316; --s-CE03: #A855F7; --s-CE04: #22C55E; --s-CE05: #EC4899; --s-CE06: #FACC15; --s-CE07: #14B8A6; --s-CE08: #F43F5E; --s-CE09: #06B6D4; --s-CE10: #84CC16; --s-CE11: #D946EF; --s-CE12: #6366F1; --s-DI01: #C98B5E; --s-DI02: #F0ABFC; --s-DI03: #67E8F9; --s-SI01: #A5B4FC; --s-SI02: #94A3B8;
 }
 [data-theme="light"] {
   color-scheme: light;
@@ -20,6 +22,7 @@
   --blue: #2563EB; --violet: #7C3AED; --green: #047857; --orange: #B45309; --red: #DC2646;
   --on-accent: #FFFFFF; --hover: rgba(15, 23, 42, .05); --focus: #1D4ED8; --accent: var(--blue);
   --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .06);
+  --s-CB01: #F87171; --s-CB02: #4ADE80; --s-CB03: #C084FC; --s-CB04: #FB923C; --s-CB05: #60A5FA; --s-CB06: #F472B6; --s-CB07: #FACC15; --s-CB08: #2DD4BF; --s-CB09: #A3E635; --s-CE01: #2563EB; --s-CE02: #EA580C; --s-CE03: #9333EA; --s-CE04: #16A34A; --s-CE05: #DB2777; --s-CE06: #CA8A04; --s-CE07: #0D9488; --s-CE08: #E11D48; --s-CE09: #0891B2; --s-CE10: #65A30D; --s-CE11: #C026D3; --s-CE12: #4F46E5; --s-DI01: #A16207; --s-DI02: #E879F9; --s-DI03: #22D3EE; --s-SI01: #818CF8; --s-SI02: #94A3B8;
 }
 :root { --c-cb: var(--blue); --c-ce: var(--violet); --c-di: var(--orange); --c-si: var(--green); }
 
@@ -127,7 +130,7 @@ kbd { font: 600 11px var(--mono); background: var(--card2); border: 1px solid va
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, var(--pc, var(--text2)) 15%, transparent); color: var(--pc, var(--text2)); border: 1px solid color-mix(in srgb, var(--pc, var(--text2)) 28%, transparent); white-space: nowrap; }
 .pill.xs { font-size: 10.5px; padding: 1px 7px; }
 .p-blue { --pc: var(--blue); } .p-green { --pc: var(--green); } .p-orange { --pc: var(--orange); } .p-red { --pc: var(--red); } .p-muted { --pc: var(--text2); }
-.sid { display: inline-flex; align-items: center; justify-content: center; font: 650 11px var(--mono); letter-spacing: .02em; padding: 2px 6px; border-radius: 6px; color: var(--sc, var(--text2)); background: color-mix(in srgb, var(--sc, var(--text2)) 15%, transparent); border: 1px solid color-mix(in srgb, var(--sc, var(--text2)) 30%, transparent); flex: none; min-width: 38px; }
+.sid { display: inline-flex; align-items: center; justify-content: center; font: 650 11px var(--mono); letter-spacing: .02em; padding: 2px 6px; border-radius: 6px; color: color-mix(in srgb, var(--sc, var(--text2)) 72%, var(--text)); background: color-mix(in srgb, var(--sc, var(--text2)) 26%, transparent); border: 1px solid var(--sc, var(--border2)); flex: none; min-width: 38px; }
 .sid.lg { font-size: 14px; padding: 3px 9px; vertical-align: 3px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .chips.scroll { flex-wrap: wrap; }
 .chip { padding: 6px 13px; border-radius: 99px; border: 1px solid var(--border2); background: var(--card2); color: var(--text2); font: 560 13px var(--font); cursor: pointer; }
