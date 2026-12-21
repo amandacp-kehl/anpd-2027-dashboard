@@ -1,0 +1,30 @@
+# Segredos e credenciais
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+secrets*.json
+token*.txt
+
+# Dados pessoais: backups e exportações NUNCA devem ser versionados
+backups/
+exports/
+backup-*.json
+anpd-backup*.json
+anpd-*.csv
+relatorio-*.txt
+*personal*
+
+# Logs, temporários e sistema
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+.DS_Store
+Thumbs.db
+node_modules/
+tests/last-run.json
+test-results/
+playwright-report/

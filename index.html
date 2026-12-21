@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B1120">
+  <meta name="description" content="ANPD 2027 — painel pessoal de estudos: cronômetro, cronograma semanal e progresso das 700 horas.">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ANPD 2027 — Study Dashboard</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('anpd.theme') || 'dark'; if (localStorage.getItem('anpd.sidebar') === '1') document.documentElement.classList.add('sb-collapsed'); } catch (e) {}</script>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#view">Ir para o conteúdo</a>
+  <div class="app">
+    <aside class="sidebar" aria-label="Menu principal">
+      <div class="sb-head">
+        <svg class="logo" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><circle cx="16" cy="16" r="8" fill="none" stroke="var(--on-accent)" stroke-opacity=".35" stroke-width="3"/><path d="M16 8a8 8 0 0 1 7.6 5.5" fill="none" stroke="var(--on-accent)" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="16" r="2" fill="var(--on-accent)"/></svg>
+        <div class="brand"><b id="brand-name">ANPD 2027</b><span>Study Dashboard</span></div>
+        <button class="icon-btn sb-toggle" data-action="toggleSidebar" aria-label="Recolher ou expandir menu" title="Recolher menu"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
+      </div>
+      <nav id="nav" class="nav" aria-label="Seções"></nav>
+      <div id="sb-foot" class="sb-foot"></div>
+    </aside>
+    <div class="main-col">
+      <header class="topbar">
+        <div id="topinfo" class="topinfo" aria-live="off"></div>
+        <div id="compact" class="compact" hidden aria-label="Cronômetro ativo"></div>
+      </header>
+      <main id="main" class="main" tabindex="-1">
+        <div id="view" class="view"><div class="loading">Carregando…</div></div>
+      </main>
+      <nav id="tabbar" class="tabbar" aria-label="Navegação"></nav>
+    </div>
+  </div>
+  <div id="focus" class="focus" hidden role="dialog" aria-label="Modo foco"></div>
+  <div id="modals"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <noscript><p style="padding:24px;font-family:sans-serif">Este aplicativo requer JavaScript.</p></noscript>
+
+  <script src="js/config.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/database.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/timerui.js"></script>
+  <script src="js/schedule.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/subjects.js"></script>
+  <script src="js/chatgpt.js"></script>
+  <script src="js/reports.js"></script>
+  <script src="js/performance.js"></script>
+  <script src="js/importexport.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
