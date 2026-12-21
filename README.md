@@ -87,9 +87,9 @@ node tests/e2e.js
 
 Edite os arquivos, faça commit e `git push` na `main`. O GitHub Pages republica automaticamente. Os dados do navegador são preservados; mudanças de estrutura de banco usam migrações incrementais (`dataVersion`) que nunca apagam dados.
 
-## Publicação no GitHub Pages
+## Publicação (Cloudflare Pages ou GitHub Pages)
 
-*Settings → Pages → Deploy from a branch → `main` / `(root)`*. O arquivo `.nojekyll` desativa o processamento Jekyll. Todos os caminhos são relativos, então funciona em subpasta (`/anpd-2027-dashboard/`).
+É um site 100% estático, sem build. No **Cloudflare Pages** (funciona com repositório privado): *Workers & Pages → Create → Pages → Connect to Git*, branch de produção `main`, **build command vazio** e **output directory `/`**. Cada `git push` na `main` republica automaticamente. No GitHub Pages (exige repositório público no plano gratuito): *Settings → Pages → Deploy from a branch → `main` / `(root)`*. O arquivo `.nojekyll` desativa o Jekyll. Todos os caminhos são relativos, então funciona em subpasta.
 
 ## Limitações
 
