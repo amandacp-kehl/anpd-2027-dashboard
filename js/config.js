@@ -183,7 +183,7 @@
 `.trim();
 
   A.config = {
-    APP_VERSION: '1.0.0',
+    APP_VERSION: '1.1.0',
     DB_NAME: 'anpd2027_study_dashboard_v1',
     DB_VERSION: 1,
     BACKUP_FORMAT: 'anpd-study-backup',

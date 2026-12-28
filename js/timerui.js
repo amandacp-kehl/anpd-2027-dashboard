@@ -87,7 +87,7 @@
     const a = S.maps.activities.get(actId);
     if (!a) return;
     const info = A.calc.activityInfo(a);
-    return A.startStudy({ subjectId: a.subjectId, topic: a.topic, activityId: a.id, plannedSec: info.remaining > 0 ? info.remaining : a.plannedSec, mode: 'up', type: A.guessType(a.subjectId) });
+    return A.startStudy({ subjectId: a.subjectId, topic: a.topic, activityId: a.id, plannedSec: info.remaining > 0 ? info.remaining : a.plannedSec, mode: 'up', type: a.type || A.guessType(a.subjectId) });
   };
   A.actions.startSubject = (el) => A.startStudy({ subjectId: el.dataset.id, mode: S.settings.timerDefaultMode === 'down' ? 'down' : 'up', plannedSec: S.settings.timerDefaultMode === 'down' ? S.settings.timerDefaultMinutes * 60 : 0 });
   A.actions.startActivity = (el) => A.startFromActivity(el.dataset.id);

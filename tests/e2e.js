@@ -11,6 +11,7 @@ let browser;
 async function newCtx(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', acceptDownloads: true, ...opts });
   if (opts.clock !== false) await ctx.clock.install({ time: new Date(opts.time || T0) });
+  await ctx.addInitScript(() => { if (!window.__keepPicker) { try { delete window.showSaveFilePicker; } catch (e) { window.showSaveFilePicker = undefined; } } });
   const errors = [];
   ctx.on('page', (p) => attach(p, errors));
   return { ctx, errors };
@@ -476,6 +477,166 @@ const clockText = (p) => p.locator('#view [data-clock]').first().textContent();
     await ev(p, () => ANPD.data.put('sessions', { id: 'mig', date: '2026-12-21', subjectId: 'CB01', type: 'teoria', durationSec: 60, origin: 'manual' }));
     for (let i = 0; i < 3; i++) { await p.reload(); await ready(p); }
     eq(await ev(p, () => [ANPD.state.sessions.length, ANPD.state.subjects.length, ANPD.state.activities.length, ANPD.state.days.length]), [1, 26, 45, 118]);
+  });
+
+  /* ================= Semana 02 (plano opcional) ================= */
+  const P0 = '2026-12-28T10:00:00-03:00';
+  const seedHistory = (p) => ev(p, async () => {
+    const acts = ANPD.state.activities.filter((a) => a.date === '2026-12-21');
+    for (let d = 0; d < 7; d++) for (const [i, sid] of ['CB01', 'CE04', 'CE01'].entries()) await ANPD.data.put('sessions', { id: `fx${d}${i}`, date: ANPD.u.addDays('2026-12-21', d), subjectId: sid, type: 'teoria', topic: 'fx', durationSec: (30 + i * 15) * 60, origin: 'manual', activityId: d === 0 && i === 0 ? acts[0].id : null });
+  });
+  const snapAll = (p) => ev(p, async () => { const b = await ANPD.data.buildBackup(); delete b.exportedAt; delete b.data.preferences; return JSON.stringify(b); });
+  const openPlan = async (p) => { await ev(p, () => ANPD.actions.planOpen()); await p.waitForSelector('#plan-status', { state: 'attached' }); await p.waitForTimeout(100); };
+  const runBackupStep = async (p) => { const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#plan-go')]); await p.waitForSelector('#plan-saved, #plan-go[data-phase="apply"]'); return dl; };
+  const confirmSaved = async (p) => { if (await p.locator('#plan-saved').count()) await p.check('#plan-saved'); };
+  const planCtx = async (mk, o = {}) => { const { ctx, errors } = await mk({ time: P0, ...o }); const p = await open(ctx, '#/cronograma'); await seedHistory(p); await p.waitForTimeout(200); return { ctx, p, errors }; };
+  const applyViaUI = async (p) => { const dl = await runBackupStep(p); await confirmSaved(p); await p.click('#plan-go'); await p.waitForFunction(() => ANPD.state.activities.some((a) => a.planId === 'S02'), null, { timeout: 8000 }); return dl; };
+
+  await test('T51', 'S02 inerte: carregar, recarregar e abrir a prévia NÃO altera nenhum dado', async (mk) => {
+    const { ctx, p, errors } = await planCtx(mk);
+    const a = await snapAll(p);
+    await p.reload(); await ready(p); await p.waitForTimeout(500);
+    await openPlan(p); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    await p.goto(BASE + 'index.html#/hoje'); await ready(p); await p.goto(BASE + 'index.html#/configuracoes'); await ready(p);
+    eq(await snapAll(p), a, 'dados idênticos');
+    eq(await ev(p, () => [ANPD.config.APP_VERSION, ANPD.state.activities.filter((x) => x.planId).length]), ['1.1.0', 0]);
+    eq(errors, []);
+  });
+  await test('T52', 'S02 plano embutido válido: 87 blocos, 7 datas, 14 CE09, somas 570/540/570/540/540/540/600 = 3.900 min', async (mk) => {
+    const { p } = await planCtx(mk);
+    const r = await ev(p, () => { const b = ANPD.plan.blocks(); const days = {}; b.forEach((x) => { days[x.date] = (days[x.date] || 0) + x.plannedSec / 60; }); return { errs: ANPD.plan.validatePlan(b), n: b.length, days: Object.values(days), total: b.reduce((a, x) => a + x.plannedSec / 60, 0), ce09: b.filter((x) => x.subjectId === 'CE09').length, keys: new Set(b.map((x) => x.key)).size, roles: [...new Set(b.filter((x) => x.subjectId === 'CE09').map((x) => x.role))], sim: b.filter((x) => x.subjectId === 'SI01').map((x) => x.key) }; });
+    eq(r.errs, []); eq([r.n, r.total, r.ce09, r.keys], [87, 3900, 14, 87]); eq(r.days, [570, 540, 570, 540, 540, 540, 600]); eq(r.roles.sort(), ['BD', 'SQL']); eq(r.sim.length, 2);
+  });
+  await test('T53', 'S02 prévia: banner, 87 a criar, metas anterior→nova por dia, nada gravado', async (mk) => {
+    const { p } = await planCtx(mk);
+    const before = await snapAll(p);
+    ok(await p.locator('.banner:has-text("Semana 02 pronta")').count() === 1, 'banner no Cronograma da semana 02 (hoje é 28/12)');
+    await openPlan(p);
+    const txt = await p.locator('.modal').textContent();
+    ok(/Atividades a criar\s*87/.test(txt) && /1d?.*5h/.test(txt) || /65h/.test(txt), 'resumo: ' + txt.slice(0, 200));
+    eq(await p.locator('.modal tbody tr').count(), 7);
+    ok(/9h30min/.test(txt) && /10h/.test(txt), 'metas novas'); ok(/6h/.test(txt), 'meta anterior (6h)');
+    eq(await snapAll(p), before);
+  });
+  await test('T54', 'S02 aplicar via UI: backup baixado+validado, só então grava; 87 atividades, metas datadas, passado intocado', async (mk) => {
+    const { ctx, p, errors } = await planCtx(mk);
+    const pre = await ev(p, () => ({ ses: JSON.stringify(ANPD.state.sessions), w1: JSON.stringify(ANPD.state.activities), d1: JSON.stringify(ANPD.state.days.filter((d) => d.date < '2026-12-28')), wk1: JSON.stringify(ANPD.state.weeks.filter((w) => w.start < '2026-12-28')), subj: JSON.stringify(ANPD.state.subjects), settingsGoal: ANPD.state.settings.globalGoalSec }));
+    await openPlan(p);
+    const dl = await runBackupStep(p);
+    eq(await ev(p, () => ANPD.state.activities.some((a) => a.planId)), false, 'nada gravado antes de confirmar');
+    ok(await p.locator('#plan-go').isDisabled(), 'Aplicar exige confirmar o arquivo salvo');
+    const fs = require('fs'); const bk = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+    eq(bk.format, 'anpd-study-backup'); eq(bk.data.sessions.length, 21); eq(bk.data.activities.length, 45); ok('activeSession' in bk.data && bk.data.preferences, 'cronômetro e preferências no backup');
+    ok(/antes-semana02/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await confirmSaved(p); await p.click('#plan-go');
+    await p.waitForFunction(() => ANPD.state.activities.some((a) => a.planId === 'S02'));
+    const r = await ev(p, () => { const S = ANPD.state, pl = S.activities.filter((a) => a.planId === 'S02'); const w = S.maps.weeks.get('2026-12-28'); return { n: pl.length, ce09: pl.filter((a) => a.subjectId === 'CE09').length, days: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map((d) => S.maps.days.get(d).goalSec / 60), prev: S.maps.days.get('2026-12-28').goalException.prevGoalSec / 60, wk: w.goalSec / 60, wprev: w.goalException.prevGoalSec / 3600, perDay: ['2026-12-28', '2027-01-03'].map((d) => pl.filter((a) => a.date === d).length), ids: new Set(pl.map((a) => a.id)).size, keys: pl.map((a) => a.planKey).filter((k) => /^S02\|/.test(k)).length, ses: JSON.stringify(S.sessions), w1: JSON.stringify(S.activities.filter((a) => !a.planId)), d1: JSON.stringify(S.days.filter((d) => d.date < '2026-12-28')), wk1: JSON.stringify(S.weeks.filter((x) => x.start < '2026-12-28')), subj: JSON.stringify(S.subjects), g: S.settings.globalGoalSec, total: S.activities.length, wg: ANPD.calc.weekGoal('2026-12-28') / 60, today: ANPD.calc.dayGoal('2026-12-28') / 60 }; });
+    eq([r.n, r.ce09, r.ids, r.keys], [87, 14, 87, 87]); eq(r.days, [570, 540, 570, 540, 540, 540, 600]); eq([r.prev, r.wk, r.wprev, r.wg, r.today], [360, 3900, 42, 3900, 570]); eq(r.perDay, [13, 11]);
+    eq(r.ses, pre.ses, 'sessões'); eq(r.w1, pre.w1, 'atividades anteriores'); eq(r.d1, pre.d1, 'dias anteriores'); eq(r.wk1, pre.wk1, 'semana 01'); eq(r.subj, pre.subj, 'disciplinas'); eq(r.g, pre.settingsGoal, 'meta global'); eq(r.total, 45 + 87);
+    const rep = await ev(p, () => { const x = ANPD.buildReport({ type: 'weekly', week: '2026-12-28' }); return typeof x === 'string' ? x : x.text; });
+    ok(/65h/.test(rep) && !/\b42h\b.*Meta planejada/.test(rep), 'relatório semanal usa 65h');
+    eq(errors, []);
+  });
+  await test('T55', 'S02 reaplicar: não duplica nem sobrescreve edições; informa que já está aplicada', async (mk) => {
+    const { p } = await planCtx(mk); await openPlan(p); await applyViaUI(p); await p.keyboard.press('Escape');
+    const id = 'act_S02_2026-12-30_CE01_main';
+    await ev(p, (i) => ANPD.data.put('activities', { ...ANPD.state.maps.activities.get(i), topic: 'Assunto ajustado por mim', plannedSec: 75 * 60 }), id);
+    const keep = await snapAll(p);
+    await openPlan(p); await p.waitForTimeout(200);
+    ok(/já está aplicada/.test(await p.locator('.modal').textContent()), 'já aplicada'); eq(await p.locator('#plan-go').count(), 0);
+    await ev(p, () => ANPD.actions.planOpen()); await p.waitForTimeout(100);
+    eq(await snapAll(p), keep, 'nada mudou'); eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 87);
+    eq(await ev(p, (i) => ANPD.state.maps.activities.get(i).topic, id), 'Assunto ajustado por mim');
+    const r = await ev(p, async () => { try { await ANPD.plan.applyPlan({ fp: {}, counts: {} }); return 'x'; } catch (e) { return 'erro'; } });
+    eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 87);
+  });
+  await test('T56', 'S02 conflitos: equivalente é aproveitada (sem duplicar); atividade diferente é preservada, mostrada e exige confirmação', async (mk) => {
+    const { p } = await planCtx(mk);
+    await ev(p, async () => {
+      await ANPD.data.put('activities', { id: 'man1', date: '2026-12-28', subjectId: 'CB01', plannedSec: 1800, topic: 'Regência e distinção entre objeto indireto e complemento nominal', statusOverride: null, order: 99, source: 'manual', deletedAt: null });
+      await ANPD.data.put('activities', { id: 'man2', date: '2026-12-29', subjectId: 'CE01', plannedSec: 2400, topic: 'Outra coisa minha', statusOverride: null, order: 98, source: 'manual', deletedAt: null });
+    });
+    await openPlan(p); const txt = await p.locator('.modal').textContent();
+    ok(/Atividades a criar\s*86/.test(txt), 'cria 86 (1 equivalente aproveitada)'); ok(/1 atividade\(s\) preexistente\(s\)/.test(txt), 'conflito listado'); ok(/Outra coisa minha/.test(txt), 'conflito detalhado'); ok(/\+40min/.test(txt), 'diferença real +40min');
+    ok(await p.locator('#plan-go').isDisabled(), 'exige confirmação');
+    await p.check('#plan-ack'); ok(!(await p.locator('#plan-go').isDisabled()));
+    await runBackupStep(p); await confirmSaved(p); await p.click('#plan-go'); await p.waitForFunction(() => ANPD.state.activities.some((a) => a.planId));
+    eq(await ev(p, () => [ANPD.state.activities.filter((a) => a.planId).length, ANPD.state.maps.activities.has('man1'), ANPD.state.maps.activities.get('man2').topic, ANPD.state.activities.filter((a) => !a.deletedAt && a.date === '2026-12-28' && a.subjectId === 'CB01').length]), [86, true, 'Outra coisa minha', 1]);
+  });
+  await test('T57', 'S02 bloqueios: cronômetro ativo e histórico ausente impedem a gravação', async (mk) => {
+    const { p } = await planCtx(mk);
+    await ev(p, () => ANPD.startStudy({ subjectId: 'CB01', mode: 'up' })); await p.waitForTimeout(300);
+    await openPlan(p); ok(await p.locator('#plan-go').isDisabled()); ok(/cronômetro ativo/i.test(await p.locator('.modal').textContent()));
+    await p.keyboard.press('Escape'); await ev(p, () => ANPD.timer.cancel());
+    const { ctx: c2 } = await mk({ time: P0 }); const q = await open(c2, '#/cronograma');
+    await openPlan(q); ok(await q.locator('#plan-go').isDisabled()); ok(/Nenhum registro de estudo/.test(await q.locator('.modal').textContent()));
+    eq(await ev(q, () => ANPD.state.activities.filter((a) => a.planId).length), 0);
+  });
+  await test('T58', 'S02 falha de backup (validação ou cópia local) → nada gravado; depois funciona', async (mk) => {
+    const { p } = await planCtx(mk);
+    const before = await snapAll(p);
+    await openPlan(p);
+    await ev(p, () => { window.__v = ANPD.validateBackup; ANPD.validateBackup = () => ({ ok: false, errors: ['falha simulada'] }); });
+    await Promise.all([p.waitForEvent('download').catch(() => null), p.click('#plan-go')]).catch(() => {});
+    await p.waitForSelector('#plan-status.err', { timeout: 5000 }); ok(/Nada foi gravado/.test(await p.locator('#plan-status').textContent()));
+    eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 0);
+    await ev(p, () => { ANPD.validateBackup = window.__v; window.__s = ANPD.data.snapshot; ANPD.data.snapshot = async () => null; });
+    await p.click('#plan-go'); await p.waitForSelector('#plan-status.err:has-text("cópia local")', { timeout: 5000 });
+    eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 0);
+    await ev(p, () => { ANPD.data.snapshot = window.__s; });
+    eq(await snapAll(p), before);
+    await applyViaUI(p); eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 87);
+  });
+  await test('T59', 'S02 gravação concorrente após o backup (nova sessão) → recusa e nada é gravado', async (mk) => {
+    const { p } = await planCtx(mk); await openPlan(p);
+    await runBackupStep(p); await confirmSaved(p);
+    await ev(p, () => ANPD.data.put('sessions', { id: 'late', date: '2026-12-28', subjectId: 'CB02', type: 'teoria', durationSec: 600, origin: 'manual' }));
+    await p.click('#plan-go'); await p.waitForSelector('#plan-status.err', { timeout: 5000 });
+    ok(/Nada foi gravado/.test(await p.locator('#plan-status').textContent()));
+    eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 0);
+  });
+  await test('T60', 'S02 atomicidade: falha na verificação reverte tudo (nenhum registro parcial)', async (mk) => {
+    const { p } = await planCtx(mk); const before = await snapAll(p);
+    const msg = await ev(p, async () => { try { await ANPD.data.putBatch({ activities: [{ id: 'zz1', date: '2026-12-28', subjectId: 'CB01', plannedSec: 60, topic: 'x', order: 1, deletedAt: null }], days: [{ ...ANPD.state.maps.days.get('2026-12-28'), goalSec: 1 }] }, {}, { verify: async () => { throw new Error('verificação simulada'); } }); return 'gravou'; } catch (e) { return e.message; } });
+    eq(msg, 'verificação simulada'); eq(await snapAll(p), before, 'banco idêntico'); await p.reload(); await ready(p); eq(await snapAll(p), before, 'após recarregar');
+  });
+  await test('T61', 'S02 restauração: backup pré-plano restaurado sobre os novos registros cria salvaguarda e volta ao estado anterior', async (mk) => {
+    const { p } = await planCtx(mk); await openPlan(p); const dl = await applyViaUI(p);
+    const bk = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
+    const snapsBefore = await ev(p, async () => (await ANPD.data.listSnapshots()).length);
+    await ev(p, (b) => ANPD.restoreBackup(b, 'replace'), bk); await p.waitForTimeout(400);
+    eq(await ev(p, () => [ANPD.state.activities.length, ANPD.state.activities.filter((a) => a.planId).length, ANPD.state.maps.days.get('2026-12-28').goalSec / 60, ANPD.state.maps.weeks.get('2026-12-28').goalSec / 3600, ANPD.state.sessions.length]), [45, 0, 360, 42, 21]);
+    ok((await ev(p, async () => (await ANPD.data.listSnapshots()).length)) >= Math.min(6, snapsBefore + 1), 'salvaguarda criada antes de restaurar');
+  });
+  await test('T62', 'S02 integração: virada de ano, Hoje, histórico, metas, checklist, CSV e cronômetro por atividade', async (mk) => {
+    const { ctx, p, errors } = await planCtx(mk); await openPlan(p); await applyViaUI(p); await p.keyboard.press('Escape');
+    await p.goto(BASE + 'index.html#/cronograma/2027-01-01'); await ready(p);
+    ok(/28\/12\/2026 a 03\/01\/2027/.test(await p.locator('.page-head').textContent()), 'semana cruza o ano');
+    ok(/1h5min|65h/.test(await p.locator('.week-sum').textContent()) || /65h/.test(await p.locator('.week-sum').textContent()), 'meta 65h');
+    await p.goto(BASE + 'index.html#/hoje'); await ready(p); ok(/9h30min/.test(await p.locator('.today-hero').textContent()), 'meta de hoje 9h30min');
+    ok((await p.locator('.act').count()) >= 13, 'atividades de hoje');
+    await p.goto(BASE + 'index.html#/configuracoes'); await ready(p); eq(await p.locator('.checks li.bad').count(), 0, 'checklist sem pendências (exceção datada)');
+    ok(/exceção datada/.test(await p.locator('.checks').textContent()));
+    const [dl] = await Promise.all([p.waitForEvent('download'), ev(p, () => ANPD.actions.exportScheduleCSV({}))]); const csv = require('fs').readFileSync(await dl.path(), 'utf8'); ok(csv.split('\n').filter((l) => /^"?(2026-12-(28|29|30|31)|2027-01-0[1-3])/.test(l)).length >= 80, 'CSV com o plano');
+    await p.goto(BASE + 'index.html#/hoje'); await ready(p);
+    await ev(p, () => ANPD.startFromActivity('act_S02_2026-12-28_CE01_main')); await p.waitForTimeout(300);
+    eq(await ev(p, () => [ANPD.state.active.activityId, ANPD.state.active.subjectId]), ['act_S02_2026-12-28_CE01_main', 'CE01']);
+    await ctx.clock.runFor(61000); await ev(p, () => ANPD.timer.finish({})); await p.waitForFunction(() => ANPD.state.sessions.length === 22);
+    eq(await ev(p, () => Math.round(ANPD.calc.activityInfo(ANPD.state.maps.activities.get('act_S02_2026-12-28_CE01_main')).actual / 60)), 1, 'tempo vinculado só à atividade');
+    await ev(p, () => ANPD.data.put('sessions', { id: 'man', date: '2026-12-28', subjectId: 'CE09', type: 'exercicio', durationSec: 1800, origin: 'manual', activityId: 'act_S02_2026-12-28_CE09_SQL' }));
+    eq(await ev(p, () => [ANPD.calc.activityInfo(ANPD.state.maps.activities.get('act_S02_2026-12-28_CE09_SQL')).actual, ANPD.calc.activityInfo(ANPD.state.maps.activities.get('act_S02_2026-12-28_CE09_BD')).actual]), [1800, 0], 'SQL e BD separados');
+    eq(errors, []);
+  });
+
+  await test('T63', 'S02 seletor de arquivo: backup relido e conferido por hash; hash divergente impede a gravação', async (mk) => {
+    for (const bad of [false, true]) {
+      const { ctx } = await mk({ time: P0 });
+      await ctx.addInitScript((corrupt) => { window.__keepPicker = true; window.showSaveFilePicker = async () => { let saved = ''; return { createWritable: async () => ({ write: async (t) => { saved = t; }, close: async () => { if (corrupt) saved += ' '; } }), getFile: async () => ({ text: async () => saved }) }; }; }, bad);
+      const p = await open(ctx, '#/cronograma'); await seedHistory(p); await openPlan(p);
+      await p.click('#plan-go');
+      if (!bad) { await p.waitForSelector('#plan-go[data-phase="apply"]'); ok(/releitura do arquivo salvo/.test(await p.locator('#plan-status').textContent())); eq(await p.locator('#plan-saved').count(), 0); ok(!(await p.locator('#plan-go').isDisabled())); await p.click('#plan-go'); await p.waitForFunction(() => ANPD.state.activities.some((a) => a.planId)); }
+      else { await p.waitForSelector('#plan-status.err'); ok(/hash diferente/.test(await p.locator('#plan-status').textContent())); eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 0); }
+    }
   });
 
   await browser.close();

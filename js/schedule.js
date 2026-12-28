@@ -94,6 +94,7 @@
       title: 'Detalhes da atividade', size: 'md',
       body: `<div class="finish-sum"><div>${ui.subjectChip(sub)} <strong>${esc(sub ? sub.name : a.subjectId)}</strong> ${ui.statusPill(i.status)}</div><p>${esc(a.topic || 'Sem assunto definido')}</p></div>
         <div class="stats s3"><div class="stat"><span class="stat-l">Data</span><span class="stat-v">${u.fmtDate(a.date)}</span></div><div class="stat"><span class="stat-l">Planejado</span><span class="stat-v tnum">${fmtL(a.plannedSec)}</span></div><div class="stat"><span class="stat-l">Realizado</span><span class="stat-v tnum">${fmtL(i.actual)}</span></div></div>
+        ${a.planKey ? `<p class="hint">Plano <b>${esc(a.planId)}</b> · chave fixa <code>${esc(a.planKey)}</code>${a.review ? ' · revisão provisória [R]' : ''}</p>` : ''}
         ${a.statusOverride === 'done' && i.actual < a.plannedSec ? '<p class="hint">Marcada como concluída manualmente — nenhuma hora foi criada por isso.</p>' : ''}
         <h4>Sessões vinculadas (${sess.length})</h4>${sess.length ? `<ul class="plain">${sess.map((s) => `<li>${u.fmtDate(s.date)}${s.startTs ? ' ' + u.fmtTime(s.startTs) : ''} · ${esc(calc.activityType(s.type).label)} · <b class="tnum">${u.fmtDur(s.durationSec)}</b></li>`).join('')}</ul>` : '<p class="muted">Nenhuma sessão vinculada ainda.</p>'}`,
       footer: `<span class="spacer"></span><button class="btn" data-modal-close>Fechar</button>${i.status !== 'cancelled' && i.status !== 'postponed' && !S.active ? `<button class="btn primary" data-action="startActivity" data-id="${a.id}" data-modal-close>${u.icon('play', 14)} Iniciar</button>` : ''}`
@@ -233,6 +234,7 @@
       return `<div class="page-head"><div><h1>Cronograma semanal</h1><p class="muted">${num ? 'Semana ' + u.pad(num) + ' · ' : ''}${u.fmtDate(ws)} a ${u.fmtDate(we)}${phase ? ' · Fase ' + phase.number : ''}</p></div>
         <div class="actions"><div class="btn-group"><a class="btn icon" href="#/cronograma/${u.addDays(ws, -7)}" aria-label="Semana anterior">${u.icon('left', 16)}</a><a class="btn" href="#/cronograma">Semana atual</a><a class="btn icon" href="#/cronograma/${u.addDays(ws, 7)}" aria-label="Próxima semana">${u.icon('right', 16)}</a></div>
         <button class="btn primary" data-action="importSchedule">${u.icon('upload', 16)} Importar cronograma</button><button class="btn" data-action="addActivity" data-date="${ws <= today && today <= we ? today : ws}">${u.icon('plus', 16)} Adicionar atividade</button><button class="btn" data-action="redistribute">${u.icon('swap', 16)} Redistribuir saldo</button></div></div>
+      ${A.planBanner ? A.planBanner(ws) : ''}
       <section class="card week-sum"><div class="stats s5">
         <div class="stat"><span class="stat-l">Meta semanal <button class="icon-btn xs" data-action="editWeekGoal" data-week="${ws}" aria-label="Editar meta semanal">${u.icon('edit', 12)}</button></span><span class="stat-v tnum">${fmtL(goal)}</span></div>
         <div class="stat"><span class="stat-l">Realizado</span><span class="stat-v tnum">${fmtL(done)}</span></div>

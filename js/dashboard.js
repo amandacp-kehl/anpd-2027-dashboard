@@ -57,7 +57,7 @@
 
       return `<div class="page-head"><div><h1>${esc(st.projectName)}</h1><p class="muted">${esc(st.specialty)} · ${u.weekdayName(m.today)}, ${u.fmtDate(m.today)}${m.phase ? ` · Fase ${m.phase.number}: ${esc(m.phase.name)}` : m.beforeStart ? ' · Antes do início' : ' · Período encerrado'}</p></div>
         <div class="actions"><button class="btn primary lg" data-action="openStart">${u.icon('play', 16)} Iniciar estudo</button><button class="btn" data-action="manualTime">${u.icon('plus', 16)} Adicionar tempo manualmente</button><button class="btn" data-action="openReport">${u.icon('copy', 16)} Relatório para o ChatGPT</button></div></div>
-      ${warn}${backupBanner()}
+      ${warn}${backupBanner()}${A.planBanner ? A.planBanner() : ''}
       <section class="card hero" aria-label="Progresso global">
         <div class="hero-main">
           <div><span class="eyebrow">PROGRESSO GLOBAL</span>
@@ -177,7 +177,7 @@
       const sub = rec ? S.maps.subjects.get(rec.subjectId) : null;
       return `<div class="page-head"><div><h1>Hoje</h1><p class="muted">${u.weekdayName(m.today)}, ${u.fmtDate(m.today)}${m.phase ? ` · Fase ${m.phase.number}` : ''}</p></div>
         <div class="actions"><button class="btn primary lg" data-action="openStart">${u.icon('play', 16)} Iniciar estudo</button><button class="btn" data-action="manualTime">${u.icon('plus', 16)} Adicionar tempo</button><button class="btn" data-action="closeDay">${u.icon('flag', 16)} Concluir planejamento do dia</button></div></div>
-      ${backupBanner()}
+      ${backupBanner()}${A.planBanner ? A.planBanner() : ''}
       <section class="card today-hero"><div class="th-main">
         <div><span class="eyebrow">META LÍQUIDA DE HOJE</span><div class="hero-num"><span class="tnum">${fmtL(m.todayDone)}</span><span class="hero-of">/ ${m.todayGoal ? u.fmtDur(m.todayGoal) : 'sem meta'}</span></div>
           <div class="hero-pct"><b>${u.fmtPct(m.todayPct, 0)}</b> da meta · ${m.todayRemaining > 0 ? `faltam <b>${fmtL(m.todayRemaining)}</b>` : '<span class="pos">meta do dia atingida</span>'} · saldo do dia <b class="${balCls(m.todayBalance)}">${sign(m.todayBalance)}</b></div></div>

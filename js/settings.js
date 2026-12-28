@@ -11,9 +11,13 @@
     const st = S.settings, subs = calc.activeSubjects();
     const subSum = u.sum(subs, (s) => s.goalSec), groups = calc.groupStats();
     const phSum = u.sum(S.phases, (p) => p.goalSec);
-    const daySum = u.sum(S.days, (d) => d.goalSec);
+    // metas com exceção datada de um plano (ex.: Semana 02) entram na soma pelo valor anterior; a diferença é informada
+    const exDelta = (rec) => (rec && rec.goalException && typeof rec.goalException.prevGoalSec === 'number' ? rec.goalSec - rec.goalException.prevGoalSec : 0);
+    const dayEx = u.sum(S.days, exDelta), weekEx = u.sum(S.weeks, exDelta);
+    const exNote = (x) => (x ? ` · fora a exceção datada de ${u.fmtDurSigned(x)}` : '');
+    const daySum = u.sum(S.days, (d) => d.goalSec) - dayEx;
     const projDays = u.diffDays(st.startDate, st.endDate) + 1;
-    const ws = S.weeks, wsum = u.sum(ws, (w) => w.goalSec);
+    const ws = S.weeks, wsum = u.sum(ws, (w) => w.goalSec) - weekEx;
     const w1 = S.maps.weeks.get(st.startDate), last = ws[ws.length - 1];
     const week1Plan = u.sum(S.activities.filter((a) => !a.deletedAt && w1 && a.date >= w1.start && a.date <= w1.end && !['cancelled', 'postponed'].includes(a.statusOverride)), (a) => a.plannedSec);
     const row = (ok, label, detail) => ({ ok, label, detail });
@@ -22,9 +26,9 @@
       row(subSum === st.globalGoalSec, 'Soma das metas das disciplinas = meta global', `${fmtL(subSum)} × ${fmtL(st.globalGoalSec)}${subSum !== st.globalGoalSec ? ' · diferença ' + u.fmtDurSigned(subSum - st.globalGoalSec) : ''}`),
       row(u.sum(groups, (g) => g.goal) === st.globalGoalSec, 'Soma dos quatro grupos = meta global', groups.map((g) => `${g.id} ${fmtL(g.goal)}`).join(' · ')),
       row(phSum === st.globalGoalSec && S.phases.length === 4, 'Soma das fases = meta global', `${S.phases.length} fases · ${fmtL(phSum)}`),
-      row(daySum === st.globalGoalSec, 'Soma das metas diárias = meta global', `${Math.round(daySum / 60)} min (${fmtL(daySum)})`),
+      row(daySum === st.globalGoalSec, 'Soma das metas diárias = meta global', `${Math.round(daySum / 60)} min (${fmtL(daySum)})${exNote(dayEx)}`),
       row(S.days.length === projDays, 'Dias de estudo no calendário', `${S.days.length} dias (período de ${projDays} dias)`),
-      row(wsum === st.globalGoalSec, 'Soma das metas semanais = meta global', `${ws.length} semanas · ${fmtL(wsum)}`),
+      row(wsum === st.globalGoalSec, 'Soma das metas semanais = meta global', `${ws.length} semanas · ${fmtL(wsum)}${exNote(weekEx)}`),
       row(!!w1 && w1.goalSec === 42 * 3600, 'Primeira semana = 42h', w1 ? fmtL(w1.goalSec) : '—'),
       row(!!last && last.goalSec === 28 * 3600, 'Última semana = 28h', last ? fmtL(last.goalSec) : '—'),
       row(week1Plan === (w1 ? w1.goalSec : -1), 'Atividades da primeira semana somam a meta semanal', fmtL(week1Plan))
@@ -75,6 +79,9 @@
       ${secForm('setTypes', 'Tipos de atividade', 'Renomeie, oculte ou adicione. Tipos usados em sessões antigas continuam válidos.', `
         <ul class="type-list">${(st.activityTypes || []).map((t, i) => `<li><input name="tl_${i}" value="${esc(t.label)}" aria-label="Nome do tipo ${i + 1}"><select name="tb_${i}" aria-label="Categoria">${C.BUCKETS.map((b) => `<option value="${b.id}" ${t.bucket === b.id ? 'selected' : ''}>${b.label}</option>`).join('')}</select><label class="check"><input type="checkbox" name="th_${i}" ${t.hidden ? 'checked' : ''}><span>Oculto</span></label></li>`).join('')}</ul>
         <label class="field"><span>Novo tipo <em>(opcional)</em></span><input name="newType" placeholder="Ex.: Mapa mental"></label>`, 'Salvar tipos')}
+
+      <section class="card set-sec" id="setPlan"><header class="card-h"><div><h3>Plano da Semana 02 (28/12 a 03/01)</h3><p class="muted xs">Opcional. Mostra a prévia e só grava depois de um backup completo validado. Nunca é aplicado sozinho.</p></div></header>
+        <div class="row-actions wrap"><button class="btn" data-action="planOpen">${u.icon('calendar', 15)} Prévia e aplicar semana 02</button></div></section>
 
       <section class="card set-sec" id="setData"><header class="card-h"><div><h3>Backup e dados</h3><p class="muted xs">Seus registros ficam apenas neste navegador, associados a esta origem (endereço). Limpar os dados do navegador apaga tudo — faça backups regulares.</p></div></header>
         <div class="stats s4"><div class="stat"><span class="stat-l">Último backup</span><span class="stat-v">${st.lastBackupAt ? u.fmtDate(u.dateOf(st.lastBackupAt)) + ' ' + u.fmtTime(st.lastBackupAt) : 'Nunca'}</span></div><div class="stat"><span class="stat-l">Sessões</span><span class="stat-v tnum">${S.sessions.filter((s) => !s.deletedAt).length}</span></div><div class="stat"><span class="stat-l">Registros</span><span class="stat-v tnum">${S.sessions.length + S.activities.length + S.batteries.length + S.essays.length + S.subjects.length}</span></div><div class="stat"><span class="stat-l">Armazenamento</span><span class="stat-v" id="storage-info">…</span></div></div>

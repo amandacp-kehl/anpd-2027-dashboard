@@ -122,15 +122,18 @@
       return recs;
     },
     /** Grava vários stores numa única transação atômica. changes = {store: [recs]} */
-    async putBatch(changes, removals = {}) {
+    /** opts.guard(t) roda antes das gravações e opts.verify(t) depois, na MESMA transação: se lançarem erro, nada é gravado. */
+    async putBatch(changes, removals = {}, opts = {}) {
       const now = u.now();
-      const names = Array.from(new Set(Object.keys(changes).concat(Object.keys(removals))));
+      const names = Array.from(new Set(Object.keys(changes).concat(Object.keys(removals), opts.stores || [])));
       await tx(names, 'readwrite', async (t) => {
+        if (opts.guard) await opts.guard(t);
         for (const [store, recs] of Object.entries(changes)) {
           const st = t.objectStore(store);
           for (const rec of recs) { if (STAMPED.has(store)) { rec.updatedAt = now; if (!rec.createdAt) rec.createdAt = now; } await r(st.put(rec)); }
         }
         for (const [store, ids] of Object.entries(removals)) { const st = t.objectStore(store); for (const id of ids) await r(st.delete(id)); }
+        if (opts.verify) await opts.verify(t);
       });
       for (const [store, recs] of Object.entries(changes)) recs.forEach((rec) => cachePut(store, rec));
       for (const [store, ids] of Object.entries(removals)) ids.forEach((id) => cacheDel(store, id));
