@@ -7,7 +7,7 @@
   const u = A.u, S = A.state, ui = A.ui, calc = A.calc, esc = u.esc;
   const n = u.norm;
 
-  const CAUSES = [['', 'Não identificada'], ['conteudo', 'Falta de conteúdo'], ['atencao', 'Desatenção'], ['interpretacao', 'Interpretação do enunciado'], ['calculo', 'Cálculo'], ['memoria', 'Memorização'], ['tecnica', 'Técnica de prova'], ['outro', 'Outro']];
+  const CAUSES = [['', 'Não identificada'], ['nao_conhecia', 'Não conhecia o conteúdo'], ['confusao', 'Confusão entre conceitos'], ['atencao', 'Falta de atenção'], ['interpretacao', 'Interpretação do enunciado'], ['calculo', 'Erro de cálculo'], ['formula', 'Esquecimento de fórmula'], ['excecao', 'Confusão com exceção legal'], ['tempo', 'Falta de tempo'], ['chute', 'Chute'], ['outro', 'Outro'], ['conteudo', 'Falta de conteúdo'], ['memoria', 'Memorização'], ['tecnica', 'Técnica de prova']];
   const STATUS = { a_revisar: 'A revisar', em_revisao: 'Em revisão', dominado: 'Dominado' };
   const RES = { erro: 'Erro', branco: 'Em branco', pendente: 'Pendente de confirmação' };
   const MAX_FILE = 5 * 1024 * 1024;
@@ -22,8 +22,8 @@
   const subj = (id) => S.maps.subjects.get(id);
   const subjName = (id) => (subj(id) ? subj(id).name : id);
   function groupLabel(g) {
-    if (g === 'CE09:SQL') return `${subjName('CE09')} · SQL`;
-    if (g === 'CE09:BD') return `${subjName('CE09')} · Banco de Dados`;
+    if (g === 'CE09:SQL') return 'SQL';
+    if (g === 'CE09:BD') return 'Banco de Dados';
     return subjName(g);
   }
   const groupSubject = (g) => g.split(':')[0];
@@ -208,204 +208,15 @@
     return out;
   }
 
-  /* ---------- Filtros ---------- */
-  const F = { q: '', from: '', to: '', event: '', prova: '', bloco: '', subject: '', tema: '', res: '', flag: '', rev: '', arch: '', sort: 'disc' };
-  const OPEN = new Set();
-  function passes(it) {
-    if (it.archived && F.arch !== '1') return false;
-    if (!it.archived && F.arch === 'only') return false;
-    if (F.q) { const hay = n([it.id, it.prova, it.numero, it.tema, it.subtopico, it.statement, it.note, it.importedNote, it.examName, subjName(it.subjectId), it.subjectId, it.explanation].join(' ')); if (!n(F.q).split(' ').every((w) => hay.includes(w))) return false; }
-    if (F.from && it.eventDate < F.from) return false;
-    if (F.to && it.eventDate > F.to) return false;
-    if (F.event && it.event !== F.event) return false;
-    if (F.prova && it.prova !== F.prova) return false;
-    if (F.bloco && it.bloco !== F.bloco) return false;
-    if (F.subject && groupOf(it) !== F.subject && it.subjectId !== F.subject) return false;
-    if (F.tema && n(it.tema) !== F.tema) return false;
-    if (F.res) { const r = effResult(it); if (F.res === 'reforco' ? it.kind !== 'reforco' : r !== F.res) return false; }
-    if (F.flag && (F.flag === 'none' ? !!it.flag : it.flag !== F.flag)) return false;
-    if (F.rev) { if (F.rev === 'hoje' ? !overdue(it) : F.rev === 'sem_data' ? !(it.status !== 'dominado' && !it.nextReview) : it.status !== F.rev) return false; }
-    return true;
-  }
-  const filtersActive = () => ['q', 'from', 'to', 'event', 'prova', 'bloco', 'subject', 'tema', 'res', 'flag', 'rev', 'arch'].some((k) => F[k]);
-
-  function buildTree(list) {
-    const gs = new Map();
-    list.forEach((it) => {
-      const g = groupOf(it); if (!gs.has(g)) gs.set(g, { key: g, themes: new Map(), items: [] });
-      const G = gs.get(g); G.items.push(it);
-      const tk = n(it.tema) || '—'; if (!G.themes.has(tk)) G.themes.set(tk, { key: tk, name: it.tema || 'Sem tema', subs: new Map(), items: [] });
-      const T = G.themes.get(tk); T.items.push(it);
-      const sk = n(it.subtopico) || '—'; if (!T.subs.has(sk)) T.subs.set(sk, { key: sk, name: it.subtopico || 'Sem subtópico', items: [] });
-      T.subs.get(sk).items.push(it);
-    });
-    const order = new Map(S.subjects.map((s, i) => [s.id, i]));
-    const score = (items) => (F.sort === 'erros' ? -items.filter((x) => effResult(x) === 'erro').length : F.sort === 'freq' ? -items.length : F.sort === 'venc' ? -items.filter(overdue).length : 0);
-    const sortBy = (arr, fnName, tie) => arr.sort((a, b) => score(a.items) - score(b.items) || tie(a, b));
-    const groups = sortBy([...gs.values()], 'g', (a, b) => (order.get(groupSubject(a.key)) ?? 999) - (order.get(groupSubject(b.key)) ?? 999) || (a.key < b.key ? -1 : 1));
-    groups.forEach((G) => { G.themes = sortBy([...G.themes.values()], 't', (a, b) => a.name.localeCompare(b.name, 'pt-BR')); G.themes.forEach((T) => { T.subs = [...T.subs.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')); }); });
-    return groups;
-  }
-  const chips = (list) => { const c = cnt(list); return `<span class="nb-c e" title="Erros">${c.erro} erro${c.erro === 1 ? '' : 's'}</span><span class="nb-c b" title="Em branco">${c.branco} branco${c.branco === 1 ? '' : 's'}</span>${c.pendente ? `<span class="nb-c p" title="Pendentes de confirmação">${c.pendente} pend.</span>` : ''}${c.chute ? `<span class="nb-c k" title="Marcados como chute (marca transversal)">${c.chute} chute${c.chute === 1 ? '' : 's'}</span>` : ''}`; };
-  const resBadge = (it) => { const r = effResult(it); return r ? `<span class="nb-r ${r}">${esc(RES[r])}</span>` : '<span class="nb-r ref">Reforço</span>'; };
-  function itemRow(it) {
-    return `<button class="nb-item ${it.archived ? 'arch' : ''}" data-action="nbOpen" data-occ="${esc(it.occ)}"><b>${esc(it.id)}</b><span class="nb-l">${esc(label(it))}</span>${resBadge(it)}${it.flag === 'chute' ? '<span class="nb-r k">chute</span>' : it.flag === 'duvida' ? '<span class="nb-r k">dúvida</span>' : ''}<span class="nb-s ${it.status}">${esc(STATUS[it.status])}</span>${it.nextReview ? `<span class="nb-nr ${overdue(it) ? 'due' : ''}">rev. ${u.fmtDM(it.nextReview)}</span>` : ''}${it.frequency != null ? `<span class="nb-nr">freq. ${esc(it.frequency)}</span>` : ''}${it.archived ? '<span class="nb-nr">arquivado</span>' : ''}</button>`;
-  }
-  function treeHtml(list) {
-    const groups = buildTree(list), forced = filtersActive();
-    if (!groups.length) return '<p class="muted">Nenhum item para os filtros atuais.</p>';
-    const det = (key, head, body, lvl) => `<details class="nb-d l${lvl}" data-key="${esc(key)}" ${forced || OPEN.has(key) ? 'open' : ''}><summary>${head}</summary>${body}</details>`;
-    return groups.map((G) => det('g:' + G.key, `<span class="sid" style="--sc:${ui.subjectColor(subj(groupSubject(G.key)))}">${esc(groupSubject(G.key))}</span><strong>${esc(groupLabel(G.key))}</strong>${chips(G.items)}`,
-      G.themes.map((T) => det(`t:${G.key}:${T.key}`, `<strong>${esc(T.name)}</strong>${chips(T.items)}`,
-        T.subs.map((s) => det(`s:${G.key}:${T.key}:${s.key}`, `<span>${esc(s.name)}</span>${chips(s.items)}`, `<div class="nb-items">${s.items.sort((a, b) => (a.eventDate || '').localeCompare(b.eventDate || '') || String(a.id).localeCompare(String(b.id))).map(itemRow).join('')}</div>`, 3)).join(''), 2)).join(''), 1)).join('');
-  }
-  function recurrent(list) {
-    const m = new Map();
-    list.filter((it) => it.kind !== 'reforco').forEach((it) => { const k = groupOf(it) + '|' + n(it.tema); if (!m.has(k)) m.set(k, { g: groupOf(it), name: it.tema, items: [] }); m.get(k).items.push(it); });
-    const r = [...m.values()].filter((x) => x.items.length >= 2).sort((a, b) => b.items.filter((i) => effResult(i) === 'erro').length - a.items.filter((i) => effResult(i) === 'erro').length || b.items.length - a.items.length).slice(0, 8);
-    if (!r.length) return '';
-    return `<section class="card"><header class="card-h"><div><h3>Temas recorrentes</h3><p class="muted xs">Mesmo tema com 2+ ocorrências (contagem de itens, não é taxa de erro).</p></div></header><div class="nb-rec">${r.map((x) => `<button class="chip" data-action="nbTema" data-g="${esc(x.g)}" data-t="${esc(n(x.name))}">${esc(groupSubject(x.g))} · ${esc(x.name)} <b>${x.items.length}</b>${chipsMini(x.items)}</button>`).join('')}</div></section>`;
-  }
-  const chipsMini = (l) => { const c = cnt(l); return ` <em>${c.erro}E ${c.branco}B${c.pendente ? ' ' + c.pendente + 'P' : ''}</em>`; };
-
-  function statsHtml() {
-    const ex = examItems(allItems()), c = cnt(ex);
-    const refs = allItems().filter((it) => it.kind === 'reforco' && !it.archived).length;
-    const due = ex.filter(overdue).length + allItems().filter((it) => it.kind === 'reforco' && overdue(it)).length;
-    const dom = allItems().filter((it) => !it.archived && it.status === 'dominado').length;
-    const st = (k, v, t, q) => `<button class="nb-stat ${F.res === q || '' ? '' : ''}" data-action="nbQuick" data-q="${q}"><span class="stat-l">${t}</span><span class="stat-v tnum">${v}</span></button>`;
-    return `<div class="nb-stats">${st('e', c.erro, 'Erros', 'erro')}${st('b', c.branco, 'Em branco', 'branco')}${st('p', c.pendente, 'Pendentes de confirmação', 'pendente')}${st('k', c.chute, 'Chutes', 'chute')}${st('h', due, 'Para revisar hoje', 'hoje')}${st('d', dom, 'Dominados', 'dominado')}</div><p class="muted xs">Contagens de itens registrados no caderno (recorte de revisão) — não são taxa de erro. “Chute” é uma marca transversal: não soma outra questão.${refs ? ` Há ${refs} tópico(s) de reforço fora das estatísticas de prova.` : ''}</p>`;
-  }
-  function scenarioHtml() {
-    const sc = scenarios(); if (!sc.length) return '';
-    return sc.map((s) => {
-      const P = s.ev.summary.provas;
-      const fin = (e, b) => `<div class="stat"><span class="stat-l">${esc(e.l)}</span><span class="stat-v tnum">${e.a} acertos · ${e.e} erros · ${b} brancos</span><span class="stat-s">líquidos (acertos − erros): <b>${s.acertos - e.e}</b></span></div>`;
-      let body;
-      if (s.open.length === 1) body = `<div class="stats s2">${fin({ l: 'Se você marcou E', a: s.acertos, e: s.erros + 1 }, s.brancos)}${fin({ l: 'Se deixou em branco', a: s.acertos, e: s.erros }, s.brancos + 1)}</div>
-        <div class="row-actions wrap"><button class="btn" data-action="nbResolve" data-occ="${esc(s.open[0].occ)}" data-v="E">Marquei E</button><button class="btn" data-action="nbResolve" data-occ="${esc(s.open[0].occ)}" data-v="branco">Deixei em branco</button></div><p class="hint">Enquanto não confirmar, ${esc(s.open[0].id)} não conta como erro nem como branco e a nota fica em aberto. Estes totais não são somados às horas.</p>`;
-      else if (s.open.length > 1) body = `<p class="hint">${s.open.length} itens pendentes: resolva cada um abrindo o item.</p>`;
-      else body = `<div class="stats s1">${fin({ l: s.pend.length ? 'Nota fechada' : 'Totais do evento', a: s.acertos, e: s.erros }, s.brancos)}</div>${s.pend.length ? `<div class="row-actions wrap">${s.pend.map((p) => `<button class="btn sm ghost" data-action="nbResolve" data-occ="${esc(p.occ)}" data-v="">Voltar ${esc(p.id)} a pendente</button>`).join('')}</div>` : ''}`;
-      const lines = Object.entries(P).map(([k, p]) => `Prova ${esc(k)}: ${p.acertos != null ? p.acertos + ' acertos' : ''}${p.p1 != null ? ' · P1 ' + p.p1 : ''}${p.p2 != null ? ' · P2 ' + p.p2 : ''}${p.p2SeE != null && s.open.length ? ` (P2 ${p.p2SeE} se E · ${p.p2SeBranco} se branco)` : ''}`).join(' &nbsp;|&nbsp; ');
-      const bats = S.batteries.filter((b) => !b.deletedAt && b.date === s.ev.date).length;
-      return `<section class="card"><header class="card-h"><div><h3>Conferência — ${esc(s.ev.id)} (${u.fmtDate(s.ev.date)})</h3><p class="muted xs">${lines}. ${bats ? `Desempenho já tem ${bats} bateria(s) nesta data: vinculado por referência, sem somar de novo.` : 'Nada é lançado em Desempenho nem em horas.'}</p></div></header>${body}</section>`;
-    }).join('');
-  }
-  function filtersHtml() {
-    const items = allItems();
-    const uniq = (f) => [...new Set(items.map(f).filter(Boolean))].sort();
-    const opt = (v, t, cur) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(t)}</option>`;
-    const evs = Object.values(nbOf().events).sort((a, b) => (a.date < b.date ? -1 : 1));
-    const groups = [...new Set(items.map(groupOf))];
-    const temas = new Map(); items.forEach((it) => { if (!F.subject || groupOf(it) === F.subject) temas.set(n(it.tema), it.tema); });
-    const sel = (name, lab, opts) => `<label class="field"><span>${lab}</span><select name="${name}" data-change="nbFilter">${opts}</select></label>`;
-    return `<section class="card nb-filters"><div class="row2"><label class="field"><span>Buscar (sem acentos)</span><input name="q" type="search" value="${esc(F.q)}" data-input="nbSearch" placeholder="ID, tema, enunciado, anotação…"></label>
-      <div class="row2"><label class="field"><span>De</span><input type="date" name="from" value="${esc(F.from)}" data-change="nbFilter"></label><label class="field"><span>Até</span><input type="date" name="to" value="${esc(F.to)}" data-change="nbFilter"></label></div></div>
-      <div class="nb-fgrid">${sel('event', 'Simulado/evento', opt('', 'Todos', F.event) + evs.map((e) => opt(e.id, e.id, F.event)).join(''))}
-      ${sel('prova', 'Prova (A/B)', opt('', 'Todas', F.prova) + uniq((i) => i.prova).map((p) => opt(p, p, F.prova)).join(''))}
-      ${sel('bloco', 'Bloco (P1/P2)', opt('', 'Todos', F.bloco) + uniq((i) => i.bloco).map((p) => opt(p, p, F.bloco)).join(''))}
-      ${sel('subject', 'Disciplina', opt('', 'Todas', F.subject) + groups.sort().map((g) => opt(g, `${groupSubject(g)} — ${groupLabel(g)}`, F.subject)).join(''))}
-      ${sel('tema', 'Tópico (tema)', opt('', 'Todos', F.tema) + [...temas.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([k, v]) => opt(k, v, F.tema)).join(''))}
-      ${sel('res', 'Resultado', opt('', 'Todos', F.res) + opt('erro', 'Erro', F.res) + opt('branco', 'Em branco', F.res) + opt('pendente', 'Pendente', F.res) + opt('reforco', 'Reforço (sem erro)', F.res))}
-      ${sel('flag', 'Dúvida/chute', opt('', 'Todos', F.flag) + opt('chute', 'Chute', F.flag) + opt('duvida', 'Dúvida', F.flag) + opt('none', 'Sem marca', F.flag))}
-      ${sel('rev', 'Revisão', opt('', 'Todas', F.rev) + opt('a_revisar', 'A revisar', F.rev) + opt('em_revisao', 'Em revisão', F.rev) + opt('dominado', 'Dominado', F.rev) + opt('hoje', 'Vencida / para hoje', F.rev) + opt('sem_data', 'Sem data de revisão', F.rev))}
-      ${sel('arch', 'Arquivados', opt('', 'Ocultar', F.arch) + opt('1', 'Incluir', F.arch) + opt('only', 'Somente arquivados', F.arch))}
-      ${sel('sort', 'Ordenar por', opt('disc', 'Ordem das disciplinas', F.sort) + opt('erros', 'Erros confirmados', F.sort) + opt('freq', 'Frequência (nº de itens)', F.sort) + opt('venc', 'Revisão vencida', F.sort))}</div>
-      <div class="row-actions"><button class="btn sm ghost" data-action="nbReset">Limpar filtros</button></div></section>`;
-  }
-  function bodyHtml() {
-    const all = allItems(), list = all.filter(passes);
-    return `${statsHtml()}${recurrent(list)}<p class="muted xs">Exibindo ${list.length} de ${all.length} item(ns).</p>${treeHtml(list)}`;
-  }
-  function adjCardHtml() {
-    const nb = nbOf(), src = nb.adjSource;
-    if (!src || !src.entries || !src.entries.length) return '';
-    const applied = Object.values(nb.adjustments || {}).reduce((s, l) => s + l.length, 0);
-    return `<section class="card"><header class="card-h"><div><h3>Ajustes de revisão do plano semanal</h3><p class="muted xs">${src.entries.length} orientação(ões) guardada(s) neste navegador · ${applied} aplicada(s) como nota privada em blocos (o assunto original nunca é alterado; não muda tempo nem metas).</p></div></header>
-      <div class="row-actions wrap"><button class="btn" data-action="nbAdjOpen">${u.icon('calendar', 15)} Revisar e aplicar orientações</button>${applied ? `<button class="btn ghost" data-action="nbAdjUndo">Desfazer só os ajustes</button>` : ''}</div></section>`;
-  }
-
-  A.views.notebook = {
-    title: 'Caderno de erros',
-    render() {
-      const has = allItems().length > 0;
-      return `<div class="page-head"><div><h1>Caderno de erros</h1><p class="muted">Seus erros, brancos e pendências organizados por disciplina → tema → subtópico. Dados só neste navegador.</p></div>
-        <div class="actions"><button class="btn primary" data-action="nbImport">${u.icon('upload', 16)} Importar TXT ou JSON</button><button class="btn" data-action="nbNew">${u.icon('plus', 16)} Novo item</button><button class="btn" data-action="nbPrint">Lista de reforço</button><button class="btn" data-action="nbExport">${u.icon('download', 16)} Exportar</button></div></div>
-        ${has ? '' : '<div class="banner info">' + u.icon('info', 16) + '<span>O caderno está vazio. Use “Importar TXT ou JSON” para carregar um lote (com prévia e backup antes de gravar) ou “Novo item” para registrar manualmente.</span></div>'}
-        ${scenarioHtml()}${adjCardHtml()}${has ? filtersHtml() : ''}<div id="nb-body">${has ? bodyHtml() : ''}</div>`;
-    },
-    after(root) {
-      const body = root.querySelector('#nb-body'); if (!body) return;
-      body.addEventListener('toggle', (e) => { const d = e.target; if (d && d.dataset && d.dataset.key) { if (d.open) OPEN.add(d.dataset.key); else OPEN.delete(d.dataset.key); } }, true);
-    }
-  };
-  const paint = () => { const b = document.getElementById('nb-body'); if (b) b.innerHTML = bodyHtml(); };
-  const repaintAll = () => A.rerender && A.rerender();
-  A.actions.nbFilter = (el) => { F[el.name] = el.value; if (el.name === 'subject') F.tema = ''; el.name === 'subject' ? repaintAll() : paint(); };
-  A.actions.nbSearch = u.debounce((el) => { F.q = el.value; paint(); }, 180);
-  A.actions.nbReset = () => { Object.keys(F).forEach((k) => (F[k] = k === 'sort' ? 'disc' : '')); repaintAll(); };
-  A.actions.nbQuick = (el) => { const q = el.dataset.q; Object.keys(F).forEach((k) => { if (k !== 'sort') F[k] = ''; }); if (q === 'chute') F.flag = 'chute'; else if (q === 'hoje') F.rev = 'hoje'; else if (q === 'dominado') F.rev = 'dominado'; else F.res = q; repaintAll(); };
-  A.actions.nbTema = (el) => { Object.keys(F).forEach((k) => { if (k !== 'sort') F[k] = ''; }); F.subject = el.dataset.g; F.tema = el.dataset.t; repaintAll(); };
-
-  /* ---------- Item: detalhe, edição, treino ---------- */
+  /* ---------- Acesso e gravação de itens (a interface fica em notebook-ui.js) ---------- */
   const getIt = (occ) => nbOf().items[occ];
   const mutItem = (occ, fn, what) => A.data.mutateNotebook((nb) => { if (!nb || !nb.items[occ]) throw new Error('Item não encontrado.'); const it = nb.items[occ]; fn(it); it.updatedAt = u.now(); if (what) it.log.push({ at: u.now(), what }); return nb; });
-  const reopen = (occ) => { const m = ui.topModal(); if (m) m.close(); openItem(occ); };
-
-  function openItem(occ) {
-    const it = getIt(occ); if (!it) return;
-    const r = effResult(it);
-    const att = (it.attempts || []).slice().reverse();
-    const m = ui.modal({
-      title: `${it.id} — ${label(it)}`, size: 'lg',
-      body: `<div class="nb-head">${ui.subjectChip(subj(it.subjectId))}<strong>${esc(groupLabel(groupOf(it)))}</strong> · ${esc(it.tema)} → ${esc(it.subtopico)} ${resBadge(it)} ${it.flag ? `<span class="nb-r k">${it.flag === 'chute' ? 'chute' : 'dúvida'}</span>` : ''}</div>
-        <p class="muted xs">${it.eventDate ? 'Data ' + u.fmtDate(it.eventDate) + ' · ' : ''}${it.event && it.source === 'import' ? 'Evento ' + esc(it.event) + ' · ' : ''}${it.source === 'manual' ? 'Registro manual · ' : ''}Resultado original: ${esc(it.result ? RES[it.result] : 'reforço')}</p>
-        ${it.statement ? `<blockquote class="nb-q">${esc(it.statement)}</blockquote>` : ''}
-        <p class="hint">Este item pode depender do texto, gráfico ou código do caderno original da prova — o enunciado acima é só o recorte registrado.</p>
-        ${it.kind !== 'reforco' && it.gabarito ? `<button class="btn sm" data-action="nbReveal">Revelar resposta, gabarito e explicação</button><div class="nb-reveal" hidden><p><b>Sua marcação:</b> ${esc(it.marcacao || 'em branco')} · <b>Gabarito:</b> ${esc(it.gabarito)}</p><p>${esc(it.explanation)}</p>${it.importedNote ? `<p class="muted">Anotação importada: ${esc(it.importedNote)}</p>` : ''}</div>` : (it.explanation ? `<p>${esc(it.explanation)}</p>` : '')}
-        ${it.result === 'pendente' ? `<div class="banner warn">${u.icon('alert', 16)}<span><b>Pendente de confirmação.</b> ${it.resolution ? `Resolvido como <b>${it.resolution === 'E' ? 'marquei E (erro)' : 'deixei em branco'}</b>.` : 'Não conta como erro nem branco até você confirmar.'}<span class="row-actions wrap"><button class="btn sm" data-action="nbResolve" data-occ="${esc(occ)}" data-v="E">Marquei E</button><button class="btn sm" data-action="nbResolve" data-occ="${esc(occ)}" data-v="branco">Deixei em branco</button>${it.resolution ? `<button class="btn sm ghost" data-action="nbResolve" data-occ="${esc(occ)}" data-v="">Voltar a pendente</button>` : ''}</span></span></div>` : ''}
-        <form id="nb-form" novalidate autocomplete="off"><div class="row2"><label class="field"><span>Causa do erro</span><select name="cause">${CAUSES.map(([v, t]) => `<option value="${v}" ${(it.cause || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-        <label class="field"><span>Marca</span><select name="flag"><option value="">Sem marca</option><option value="duvida" ${it.flag === 'duvida' ? 'selected' : ''}>Dúvida</option><option value="chute" ${it.flag === 'chute' ? 'selected' : ''}>Chute</option></select></label></div>
-        <div class="row2"><label class="field"><span>Próxima revisão</span><input type="date" name="nextReview" value="${esc(it.nextReview || '')}"></label><div class="field"><span>Sugestões (não criam tempo)</span><div class="row-actions"><button type="button" class="btn sm" data-action="nbSuggest" data-d="1">+1 dia</button><button type="button" class="btn sm" data-action="nbSuggest" data-d="7">+7 dias</button><button type="button" class="btn sm" data-action="nbSuggest" data-d="30">+30 dias</button></div></div></div>
-        <label class="field"><span>Referência ao caderno impresso</span><input name="printRef" maxlength="200" value="${esc(it.printRef || '')}" placeholder="${esc(label(it))} — ex.: página, coluna…"></label>
-        <label class="field"><span>Minha anotação</span><textarea name="note" rows="3" maxlength="2000">${esc(it.note || '')}</textarea></label>
-        <div class="row-actions wrap"><button type="submit" class="btn primary">Salvar campos</button><span class="form-error" role="alert"></span></div></form>
-        <h4>Status de revisão: <span class="nb-s ${it.status}">${esc(STATUS[it.status])}</span></h4>
-        <div class="row-actions wrap"><button class="btn sm" data-action="nbStatus" data-occ="${esc(occ)}" data-v="a_revisar">A revisar</button><button class="btn sm" data-action="nbStatus" data-occ="${esc(occ)}" data-v="em_revisao">Em revisão</button><button class="btn sm" data-action="nbStatus" data-occ="${esc(occ)}" data-v="dominado">Dominado</button>${it.status === 'dominado' ? `<button class="btn sm ghost" data-action="nbStatus" data-occ="${esc(occ)}" data-v="a_revisar" data-reopen="1">Reabrir</button>` : ''}</div>
-        ${it.kind !== 'reforco' && it.gabarito ? `<h4>Treinar novamente</h4><button class="btn sm" data-action="nbTrain" data-occ="${esc(occ)}">Treinar com a solução oculta</button>` : ''}
-        <h4>Histórico de treinos (${att.length})</h4>${att.length ? `<ul class="plain">${att.map((x) => `<li>${u.fmtDate(x.date)} · respondeu <b>${esc(x.answer === 'branco' ? 'em branco' : x.answer)}</b> · ${x.correct ? 'acertou' : 'não acertou'}</li>`).join('')}</ul>` : '<p class="muted xs">Nenhum treino registrado. Treinos não alteram o resultado original da prova.</p>'}
-        ${(it.log || []).length ? `<details><summary class="muted xs">Alterações (${it.log.length})</summary><ul class="plain xs">${it.log.slice().reverse().map((x) => `<li>${u.fmtDate(u.dateOf(x.at))} ${u.fmtTime(x.at)} — ${esc(x.what)}</li>`).join('')}</ul></details>` : ''}`,
-      footer: `${it.source === 'manual' ? `<button class="btn" data-action="nbEdit" data-occ="${esc(occ)}">Editar item</button>` : ''}<button class="btn ghost" data-action="nbArchive" data-occ="${esc(occ)}">${it.archived ? 'Desarquivar' : 'Arquivar'}</button><span class="spacer"></span><button class="btn" data-modal-close>Fechar</button>`
-    });
-    const form = m.el.querySelector('#nb-form');
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault(); const fd = new FormData(form), err = form.querySelector('.form-error');
-      const nr = String(fd.get('nextReview') || '');
-      if (nr && !u.isValidDate(nr)) { err.textContent = 'Data de revisão inválida.'; return; }
-      try { await mutItem(occ, (x) => { x.cause = String(fd.get('cause') || '') || null; x.flag = String(fd.get('flag') || '') || null; x.nextReview = nr || null; x.printRef = String(fd.get('printRef') || '').slice(0, 200); x.note = String(fd.get('note') || '').slice(0, 2000); }, 'Campos editados'); ui.toast('Salvo.', { type: 'ok' }); }
-      catch (ex) { err.textContent = ex.message; }
-    });
-  }
-  A.actions.nbOpen = (el) => openItem(el.dataset.occ);
-  A.actions.nbReveal = (el) => { const d = el.parentElement.querySelector('.nb-reveal'); d.hidden = !d.hidden; el.textContent = d.hidden ? 'Revelar resposta, gabarito e explicação' : 'Ocultar solução'; };
-  A.actions.nbSuggest = (el) => { const inp = el.closest('form').querySelector('[name=nextReview]'); inp.value = u.addDays(today(), Number(el.dataset.d)); };
-  A.actions.nbStatus = async (el) => { const occ = el.dataset.occ; await mutItem(occ, (x) => { x.status = el.dataset.v; }, el.dataset.reopen ? 'Reaberto' : 'Status: ' + STATUS[el.dataset.v]); reopen(occ); };
   A.actions.nbResolve = async (el) => {
     const occ = el.dataset.occ, v = el.dataset.v;
     await mutItem(occ, (x) => { x.resolution = v || null; x.resolvedAt = v ? u.now() : null; }, v ? 'Pendência resolvida: ' + (v === 'E' ? 'marquei E' : 'deixei em branco') : 'Voltou a pendente');
     ui.toast(v ? 'Pendência confirmada. Totais atualizados (sem lançar horas).' : 'Item voltou a pendente.', { type: 'ok' });
-    if (ui.hasModal()) reopen(occ);
   };
-  A.actions.nbArchive = async (el) => { const occ = el.dataset.occ, it = getIt(occ); await mutItem(occ, (x) => { x.archived = !x.archived; }, it.archived ? 'Desarquivado' : 'Arquivado'); ui.topModal() && ui.topModal().close(); ui.toast(it.archived ? 'Item desarquivado.' : 'Item arquivado (nada é apagado).', { type: 'ok' }); };
-  A.actions.nbTrain = (el) => {
-    const occ = el.dataset.occ, it = getIt(occ);
-    const m = ui.modal({ title: `Treinar — ${it.id}`, size: 'md', body: `<blockquote class="nb-q">${esc(it.statement)}</blockquote><p class="hint">Solução oculta. Responda como na prova.</p><div id="nb-tr" class="row-actions wrap"><button class="btn" data-a="C">Certo</button><button class="btn" data-a="E">Errado</button><button class="btn" data-a="branco">Em branco</button></div>`, footer: '<span class="spacer"></span><button class="btn" data-modal-close>Fechar</button>' });
-    m.el.querySelector('#nb-tr').addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-a]'); if (!b) return; const ans = b.dataset.a, ok = ans === it.gabarito;
-      await mutItem(occ, (x) => { x.attempts.push({ at: u.now(), date: today(), answer: ans, correct: ok }); }, 'Treino registrado');
-      m.el.querySelector('#nb-tr').outerHTML = `<p class="banner ${ok ? 'info' : 'warn'}"><span>${ok ? 'Acertou.' : 'Não acertou.'} Gabarito: <b>${esc(it.gabarito)}</b>.</span></p><p>${esc(it.explanation)}</p>`;
-    });
-  };
+  A.actions.nbArchive = async (el) => { const occ = el.dataset.occ, it = getIt(occ); await mutItem(occ, (x) => { x.archived = !x.archived; }, it.archived ? 'Desarquivado' : 'Arquivado'); ui.toast(it.archived ? 'Questão desarquivada.' : 'Questão arquivada (nada é apagado).', { type: 'ok' }); };
 
   /* ---------- Itens manuais ---------- */
   function openManual(it) {
@@ -456,15 +267,6 @@
         u.download(`anpd-caderno-de-erros-${st}.csv`, u.toCSV(rows), 'text/csv');
       }
     });
-  };
-  A.actions.nbPrint = () => {
-    const list = allItems().filter((it) => passes(it) && !it.archived && it.status !== 'dominado');
-    const tree = buildTree(list);
-    const root = document.createElement('div'); root.id = 'print-root';
-    root.innerHTML = `<h1>Lista de reforço — Caderno de erros</h1><p>${u.fmtDate(today())} · ${list.length} item(ns) (sem resposta, gabarito ou explicação)</p>` + (tree.length ? tree.map((G) => `<h2>${esc(groupLabel(G.key))}</h2>` + G.themes.map((T) => `<h3>${esc(T.name)}</h3><ul>${T.subs.map((s) => `<li><b>${esc(s.name)}</b>: ${s.items.map((i) => `${esc(i.id)}${effResult(i) ? ' (' + (effResult(i) === 'erro' ? 'erro' : effResult(i) === 'branco' ? 'branco' : 'pendente') + ')' : ' (reforço)'}${i.nextReview ? ' rev. ' + u.fmtDM(i.nextReview) : ''}`).join(', ')}</li>`).join('')}</ul>`).join('')).join('') : '<p>Nada a imprimir para os filtros atuais.</p>');
-    document.body.appendChild(root); document.documentElement.classList.add('printing');
-    const done = () => { document.documentElement.classList.remove('printing'); root.remove(); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done); setTimeout(() => { try { window.print(); } catch (e) { done(); } }, 50);
   };
 
   /* ---------- Importação: prévia → backup → aplicação atômica ---------- */
@@ -521,12 +323,12 @@
     const bats = S.batteries.filter((b) => !b.deletedAt && b.date === p.event.date).length;
     const pend = p.items.filter((i) => i.result === 'pendente');
     const sc = (() => { if (!sm) return ''; const P = Object.values(sm.provas), a = u.sum(P, (x) => x.acertos || 0), e = u.sum(P, (x) => x.erros || 0), b = u.sum(P, (x) => x.brancos || 0); return pend.length === 1 ? `<p class="hint">Cenários (do resumo do arquivo): marcou E → ${a} acertos, ${e + 1} erros, ${b} brancos, líquidos ${a - e - 1} · em branco → ${a} acertos, ${e} erros, ${b + 1} brancos, líquidos ${a - e}. Não são somados às horas.</p>` : ''; })();
-    const adjRows = an.map((r, i) => `<tr><td><input type="checkbox" class="imp-e" data-i="${i}" ${r.pre ? 'checked' : ''} ${!r.cands.length ? 'disabled' : ''} aria-label="Aplicar orientação ${i + 1}"></td><td>${esc(r.e.dd)} ${esc(r.e.subjectId || '—')}${r.e.role ? ' ' + esc(r.e.role) : ''}${r.e.review ? ' [R]' : ''}</td><td class="nb-adjtext">${esc(r.e.text)}</td><td><select class="imp-t" data-i="${i}" ${!r.cands.length ? 'disabled' : ''}><option value="">(não aplicar)</option>${r.cands.map((a) => `<option value="${esc(a.planKey)}" ${r.sug && r.sug.id === a.id ? 'selected' : ''}>${u.fmtDM(a.date)} · ${esc(a.subjectId)} · ${esc((a.topic || '').slice(0, 40))}</option>`).join('')}</select></td><td>${esc(r.state)}</td></tr>`).join('');
+    const adjRows = an.map((r, i) => `<tr><td><input type="checkbox" class="imp-e" data-i="${i}" ${r.pre ? 'checked' : ''} ${!r.cands.length ? 'disabled' : ''} aria-label="Aplicar orientação ${i + 1}"></td><td>${esc(r.e.dd)} · ${esc(r.e.subjectId ? (r.e.role === 'SQL' ? 'SQL' : r.e.role === 'BD' ? 'Banco de Dados' : subjName(r.e.subjectId)) : 'Geral')}${r.e.review ? ' (revisão)' : ''}</td><td class="nb-adjtext">${esc(r.e.text)}</td><td><select class="imp-t" data-i="${i}" ${!r.cands.length ? 'disabled' : ''}><option value="">(não aplicar)</option>${r.cands.map((a) => `<option value="${esc(a.planKey)}" ${r.sug && r.sug.id === a.id ? 'selected' : ''}>${u.fmtDM(a.date)} · ${esc(subjName(a.subjectId))} · ${esc((a.topic || '').slice(0, 40))}</option>`).join('')}</select></td><td>${esc(r.state)}</td></tr>`).join('');
     return `${p.warnings.length ? `<div class="banner warn">${u.icon('alert', 16)}<span><b>Avisos (não bloqueiam):</b><ul class="plain">${p.warnings.slice(0, 8).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></span></div>` : ''}
       ${p.adjOnly ? '' : `<section><h4>Caderno — evento ${esc(p.event.id)} (${u.fmtDate(p.event.date)})</h4>
       <label class="check"><input type="checkbox" id="imp-cad" checked><span>Importar o caderno de erros (${p.items.length} ocorrências únicas)</span></label>
       <table class="table compact"><thead><tr><th>Prova</th><th class="num">Erros</th><th class="num">Brancos</th><th class="num">Pendentes</th></tr></thead><tbody>${Object.entries(byP).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.erro}</td><td class="num">${v.branco}</td><td class="num">${v.pendente}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="num"><b>${u.sum(Object.values(byP), (v) => v.erro)}</b></td><td class="num"><b>${u.sum(Object.values(byP), (v) => v.branco)}</b></td><td class="num"><b>${u.sum(Object.values(byP), (v) => v.pendente)}</b></td></tr></tbody></table>
-      <p class="muted xs">${fresh} nova(s) · ${exist} já existente(s) (preservadas: revisões, notas, resolução e ajustes não são sobrescritos). Pendência: ${pend.length ? esc(pend.map((i) => i.id).join(', ')) + ' — não conta como erro nem branco até você confirmar' : 'nenhuma'}. ${bats ? `Desempenho já tem ${bats} bateria(s) em ${u.fmtDate(p.event.date)}: vínculo por referência, sem somar.` : ''}</p>${sc}</section>`}
+      <p class="muted xs">${fresh} nova(s) · ${exist} já existente(s) (preservadas: revisões, notas, resolução e ajustes não são sobrescritos). Pendência: ${pend.length ? esc(pend.map((i) => label(i)).join(', ')) + ' — não conta como erro nem branco até você confirmar' : 'nenhuma'}. ${bats ? `Desempenho já tem ${bats} bateria(s) em ${u.fmtDate(p.event.date)}: vínculo por referência, sem somar.` : ''}</p>${sc}</section>`}
       ${p.entries.length ? `<section><h4>Orientações de revisão do plano semanal (${p.entries.length})</h4>
         ${an.length && an[0].state === 'aguardando' ? `<div class="banner info">${u.icon('info', 16)}<span>A Semana 02 ainda não foi ativada neste navegador. As orientações podem ser guardadas e oferecidas depois, quando o plano estiver ativo.</span></div>` : ''}
         <label class="check"><input type="checkbox" id="imp-keep" checked><span>Guardar as orientações neste navegador (privadas; oferecer depois)</span></label>
@@ -617,5 +419,5 @@
     return out;
   }
 
-  A.notebook = { parseImportText, parseAjustes, analyzeAdj, effResult, groupOf, cnt, merge, scenarios, F, blockers };
+  A.notebook = { CAUSES, STATUS, RES, subj, subjName, groupSubject, groupLabel, label, overdue, getIt, mutItem, nbOf, allItems, examItems, emptyNb, today, n, parseImportText, parseAjustes, analyzeAdj, effResult, groupOf, cnt, merge, scenarios, blockers, planActs, isOpenBlock };
 })();
