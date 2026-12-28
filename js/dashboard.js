@@ -18,6 +18,7 @@
     const dnd = o.drag ? `draggable="true" data-act-id="${a.id}" data-date="${a.date}"` : '';
     return `<article class="act ${i.status}" ${dnd} style="--sc:${color}">
       <div class="act-head">${o.drag ? `<span class="grip" aria-hidden="true">${u.icon('drag', 14)}</span>` : ''}<span class="sid" style="--sc:${color}">${esc(a.subjectId)}</span><div class="act-title"><strong>${esc(sub ? sub.name : a.subjectId)}</strong><span class="act-topic">${esc(a.topic || 'Sem assunto definido')}</span></div>${o.compact ? '' : ui.statusPill(i.status)}</div>
+      ${A.nbAdjHtml ? A.nbAdjHtml(a) : ''}
       <div class="act-prog">${ui.bar(closed ? 0 : i.pct, { color, size: 'sm', label: 'Progresso da atividade' })}
         <div class="act-nums"><span class="tnum">${u.fmtDur(i.actual)} de ${u.fmtDur(a.plannedSec)}</span><span>${closed ? '' : i.pct == null ? '' : u.fmtPct(Math.min(i.pct, 999), 0)}${i.remaining > 0 && !closed ? ` · faltam ${u.fmtDur(i.remaining)}` : ''}${!closed && i.actual > a.plannedSec ? ` · +${u.fmtDur(i.actual - a.plannedSec)}` : ''}</span></div></div>
       ${o.compact ? '' : `<div class="act-actions">

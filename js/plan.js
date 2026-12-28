@@ -190,12 +190,14 @@
   /* ---------- Impressão digital dos dados (detecta gravação concorrente) ---------- */
   const FP_STORES = ['subjects', 'sessions', 'activities', 'days', 'weeks', 'batteries', 'essays'];
   const fpOf = (recs) => `${recs.length}:${recs.reduce((m, x) => Math.max(m, x.updatedAt || x.createdAt || 0), 0)}`;
-  const fpFromBackup = (obj) => ({ ...Object.fromEntries(FP_STORES.map((s) => [s, fpOf(obj.data[s] || [])])), active: obj.data.activeSession ? obj.data.activeSession.id : null });
+  const fpFromBackup = (obj) => ({ ...Object.fromEntries(FP_STORES.map((s) => [s, fpOf(obj.data[s] || [])])), active: obj.data.activeSession ? obj.data.activeSession.id : null, notebook: String((obj.data.notebook && obj.data.notebook.updatedAt) || 0) });
   async function fpFromTx(t) {
     const out = {};
     for (const s of FP_STORES) out[s] = fpOf(await A.idbReq(t.objectStore(s).getAll()));
     const act = await A.idbReq(t.objectStore('meta').get('activeSession'));
     out.active = act ? act.id : null;
+    const nb = await A.idbReq(t.objectStore('meta').get('notebook'));
+    out.notebook = String((nb && nb.updatedAt) || 0);
     return out;
   }
 
@@ -343,5 +345,5 @@
     });
   };
 
-  A.plan = { PLAN, blocks, validatePlan, analyze, makeBackup, applyPlan };
+  A.plan = { PLAN, blocks, validatePlan, analyze, makeBackup, applyPlan, fpFromTx, FP_STORES, isPlanAct };
 })();

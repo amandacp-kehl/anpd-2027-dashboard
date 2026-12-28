@@ -103,6 +103,7 @@
       S.phases.sort((a, b) => (a.start < b.start ? -1 : 1));
       S.active = out.meta.find((x) => x.key === 'activeSession') || null;
       S.meta = Object.fromEntries(out.meta.map((m) => [m.key, m]));
+      S.notebook = S.meta.notebook || null; // Caderno de erros (somente leitura aqui; nunca grava ao carregar)
       bump();
     },
 
@@ -159,18 +160,39 @@
     /** Objeto de backup completo (inclui lixeira e sessão ativa). */
     async buildBackup() {
       const out = {};
-      let active = null;
+      let active = null, notebook = null;
       await tx(DATA_STORES.concat('meta'), 'readonly', async (t) => {
         for (const s of DATA_STORES) out[s] = await r(t.objectStore(s).getAll());
         active = (await r(t.objectStore('meta').get('activeSession'))) || null;
+        notebook = (await r(t.objectStore('meta').get('notebook'))) || null;
       });
       let prefs = {};
       try { Object.keys(localStorage).filter((k) => k.startsWith('anpd.')).forEach((k) => (prefs[k] = localStorage.getItem(k))); } catch (e) { prefs = {}; }
       return {
         format: C.BACKUP_FORMAT, formatVersion: C.BACKUP_FORMAT_VERSION, appVersion: C.APP_VERSION,
         exportedAt: new Date().toISOString(),
-        data: { ...out, settings: out.settings, activeSession: active, preferences: prefs }
+        data: { ...out, settings: out.settings, activeSession: active, notebook, preferences: prefs }
       };
+    },
+
+    /** Altera o Caderno de erros de forma atômica: lê o registro atual DENTRO da transação, aplica fn (síncrona) sobre uma cópia,
+     *  grava, relê e confere. opts.guard(t, atual) / opts.verify(t, novo) podem lançar erro para reverter tudo. */
+    async mutateNotebook(fn, opts = {}) {
+      let saved = null;
+      await tx(['meta'].concat(opts.stores || []), 'readwrite', async (t) => {
+        const st = t.objectStore('meta');
+        const cur = (await r(st.get('notebook'))) || null;
+        if (opts.guard) await opts.guard(t, cur);
+        const next = fn(cur ? JSON.parse(JSON.stringify(cur)) : null);
+        if (!next) return;
+        next.key = 'notebook'; next.updatedAt = u.now(); next.createdAt = next.createdAt || next.updatedAt;
+        await r(st.put(next));
+        if (JSON.stringify(await r(st.get('notebook'))) !== JSON.stringify(next)) throw new Error('Verificação pós-gravação do caderno falhou. Gravação revertida.');
+        if (opts.verify) await opts.verify(t, next);
+        saved = next;
+      });
+      if (saved) { S.meta = S.meta || {}; S.meta.notebook = saved; S.notebook = saved; notify(); }
+      return saved;
     },
 
     /** Cópia local de recuperação (guarda as 6 mais recentes). */

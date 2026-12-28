@@ -355,7 +355,7 @@ const clockText = (p) => p.locator('#view [data-clock]').first().textContent();
     await test('T34', `Sem rolagem horizontal em ${w}×${h} (todas as telas)`, async (mk) => {
       const { ctx, errors } = await mk({ viewport: { width: w, height: h } }); const p = await open(ctx);
       const bad = [];
-      for (const r of ['', '#/hoje', '#/cronometro', '#/disciplinas', '#/cronograma', '#/historico', '#/relatorios', '#/desempenho', '#/configuracoes']) {
+      for (const r of ['', '#/hoje', '#/cronometro', '#/disciplinas', '#/cronograma', '#/historico', '#/relatorios', '#/desempenho', '#/caderno-de-erros', '#/configuracoes']) {
         await p.goto(BASE + 'index.html' + r); await ready(p); await p.waitForTimeout(120);
         const o = await ev(p, () => { const m = document.getElementById('main'); return document.documentElement.scrollWidth - window.innerWidth > 1 || m.scrollWidth - m.clientWidth > 1; });
         if (o) bad.push(r || 'overview');
@@ -499,7 +499,7 @@ const clockText = (p) => p.locator('#view [data-clock]').first().textContent();
     await openPlan(p); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     await p.goto(BASE + 'index.html#/hoje'); await ready(p); await p.goto(BASE + 'index.html#/configuracoes'); await ready(p);
     eq(await snapAll(p), a, 'dados idênticos');
-    eq(await ev(p, () => [ANPD.config.APP_VERSION, ANPD.state.activities.filter((x) => x.planId).length]), ['1.1.0', 0]);
+    eq(await ev(p, () => [ANPD.config.APP_VERSION, ANPD.state.activities.filter((x) => x.planId).length]), ['1.2.0', 0]);
     eq(errors, []);
   });
   await test('T52', 'S02 plano embutido válido: 87 blocos, 7 datas, 14 CE09, somas 570/540/570/540/540/540/600 = 3.900 min', async (mk) => {
@@ -637,6 +637,190 @@ const clockText = (p) => p.locator('#view [data-clock]').first().textContent();
       if (!bad) { await p.waitForSelector('#plan-go[data-phase="apply"]'); ok(/releitura do arquivo salvo/.test(await p.locator('#plan-status').textContent())); eq(await p.locator('#plan-saved').count(), 0); ok(!(await p.locator('#plan-go').isDisabled())); await p.click('#plan-go'); await p.waitForFunction(() => ANPD.state.activities.some((a) => a.planId)); }
       else { await p.waitForSelector('#plan-status.err'); ok(/hash diferente/.test(await p.locator('#plan-status').textContent())); eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId).length), 0); }
     }
+  });
+
+  /* ================= Caderno de erros (dados 100% fictícios) ================= */
+  const EVT = 'TESTE-FICTICIO-2030', NB_DATE = '2026-12-20';
+  const mkFixture = (o = {}) => {
+    const items = []; let num = 1;
+    const add = (prova, sid, tema, sub, res, extra = {}) => { const n = num++; items.push({ id: prova + String(n).padStart(3, '0'), prova, numero: n, bloco: n < 50 ? 'P1' : 'P2', disciplina: sid, tema, subtopico: sub, resultado: res, marcacao: res === 'erro' ? 'E' : null, gabarito: 'C', anotacao: null, enunciado: 'Enunciado fictício ' + n, explicacao: 'Explicação fictícia ' + n, ...extra }); };
+    for (let i = 0; i < 6; i++) add('A', 'CE04', 'Listas', 'Fatias ' + (i % 2), 'erro');
+    for (let i = 0; i < 2; i++) add('A', 'CE04', 'Controle de fluxo', 'Laços', 'branco');
+    for (let i = 0; i < 4; i++) add('B', 'CE04', 'Operadores', 'Precedência', 'erro');
+    for (let i = 0; i < 5; i++) add('A', 'CE01', 'Distribuição de frequências', 'Frequência relativa acumulada', 'erro');
+    for (let i = 0; i < 2; i++) add('B', 'CE01', 'Dispersão', 'Variância', 'erro');
+    for (let i = 0; i < 3; i++) add('B', 'CE01', 'Dispersão', 'Variância', 'branco');
+    add('A', 'CB04', 'Instrumentos', 'Padrões mínimos', 'erro', { anotacao: 'chute', enunciado: '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>' });
+    add('A', 'CE09', 'SQL', 'HAVING', 'erro'); add('B', 'CE09', 'Modelagem', 'Chaves', 'branco');
+    add('B', 'CE10', 'CRISP-DM', 'Critérios', 'pendente', { gabarito: 'C' });
+    const cnt = (p, r) => items.filter((i) => i.prova === p && i.resultado === r).length;
+    const d = { versao: 1, evento: EVT, data: NB_DATE, itens: items, resumo: { A: { acertos: 60, erros: cnt('A', 'erro'), brancos: cnt('A', 'branco'), p1: 30, p2: 30 }, B: { acertos: 50, errosConfirmados: cnt('B', 'erro'), brancosConfirmados: cnt('B', 'branco'), pendente: items[items.length - 1].id, opcoes: ['E', 'branco'], p1: 25, p2SeE: 25, p2SeBranco: 26 } } };
+    if (o.mutate) o.mutate(d);
+    const aj = `28/12 — CE04, rotina fictícia de rastreio. CE09 SQL, nota fictícia de consulta. CE01, nota fictícia de frequência. SI02, revisar o chute fictício.\n29/12 — CE02, nota fictícia de eventos. Segunda frase da mesma nota.\n03/01 — Nas revisões CE04 e CE09 SQL, prever saídas. CE06, nota fictícia de ML. Preservar a correção do novo simulado.`;
+    const txt = `Instruções fictícias de teste.\n\n---INICIO_AJUSTES---\n${aj}\n---FIM_AJUSTES---\n\n---INICIO_DADOS---\n${JSON.stringify(d, null, 1)}\n---FIM_DADOS---\n`;
+    return { d, txt: o.raw || txt };
+  };
+  const nbCtx = async (mk, o = {}) => { const { ctx, errors } = await mk({ time: P0, ...o }); const p = await open(ctx, '#/caderno-de-erros'); await seedHistory(p); await p.waitForTimeout(150); return { ctx, p, errors }; };
+  const nbFile = async (p, txt, name = 'caderno.txt') => { await ev(p, () => ANPD.actions.nbImport()); await p.setInputFiles('#imp-file', { name, mimeType: 'text/plain', buffer: Buffer.from(txt, 'utf8') }); await p.waitForTimeout(250); };
+  const nbApply = async (p) => { await p.click('#imp-go'); await p.waitForSelector('#imp-saved, #imp-go[data-phase="apply"]'); if (await p.locator('#imp-saved').count()) await p.check('#imp-saved'); await p.click('#imp-go'); await p.waitForSelector('#imp-status:has-text("concluída")', { timeout: 8000 }); await p.keyboard.press('Escape'); };
+  const nbStat = (p) => ev(p, () => { const A = ANPD, its = Object.values((A.state.notebook || { items: {} }).items); const c = (f) => A.notebook.cnt(its.filter(f)); return { n: its.length, all: c(() => true), ce04: c((i) => i.subjectId === 'CE04'), ce01: c((i) => i.subjectId === 'CE01') }; });
+  const nbKey = (id) => `${EVT}|${id[0]}|${Number(id.slice(1))}`;
+  const nbImported = async (mk, o) => { const c = await nbCtx(mk, o); await nbFile(c.p, mkFixture().txt); await nbApply(c.p); return c; };
+
+  await test('T64', 'Caderno: abrir a aba e recarregar NÃO grava nada (sem registro do caderno)', async (mk) => {
+    const { p, errors } = await nbCtx(mk); const a = await snapAll(p);
+    await p.reload(); await ready(p); await p.waitForTimeout(300);
+    eq(await ev(p, () => [ANPD.state.notebook, 'notebook' in ANPD.state.meta]), [null, false]); eq(await snapAll(p), a);
+    ok(/Caderno de erros/.test(await p.locator('h1').textContent())); ok(await p.locator('text=Importar TXT ou JSON').count() >= 1); eq(errors, []);
+  });
+  await test('T65', 'Caderno: importação completa com prévia, backup e gravação atômica; contagens por nível e por tema', async (mk) => {
+    const { p, errors } = await nbCtx(mk); const fx = mkFixture();
+    const pre = await ev(p, () => JSON.stringify([ANPD.state.sessions, ANPD.state.activities, ANPD.state.days, ANPD.state.weeks, ANPD.state.batteries]));
+    await nbFile(p, fx.txt);
+    const prev = await p.locator('.modal').innerText(); ok(/Total\s+(\d+)\s+(\d+)\s+1/.test(prev), 'prévia com total'); ok(/ainda não foi ativada/.test(prev), 'plano inativo: ajustes só guardados');
+    eq(await ev(p, () => ANPD.state.notebook), null, 'prévia não grava');
+    const dl = ((s) => s)(await Promise.all([p.waitForEvent('download'), p.click('#imp-go')])); await p.waitForSelector('#imp-saved'); eq(await ev(p, () => ANPD.state.notebook), null, 'backup não grava o caderno');
+    ok(/antes-semana02/.test(dl[0].suggestedFilename()) || /backup/.test(dl[0].suggestedFilename()));
+    await p.check('#imp-saved'); await p.click('#imp-go'); await p.waitForSelector('#imp-status:has-text("concluída")'); await p.keyboard.press('Escape');
+    const s = await nbStat(p); const it = fx.d.itens; const c = (r) => it.filter((i) => i.resultado === r).length;
+    eq([s.n, s.all.erro, s.all.branco, s.all.pendente, s.all.chute], [it.length, c('erro'), c('branco'), 1, 1]);
+    eq([s.ce04.erro, s.ce04.branco, s.ce01.erro, s.ce01.branco], [10, 2, 7, 3]);
+    eq(await ev(p, () => JSON.stringify([ANPD.state.sessions, ANPD.state.activities, ANPD.state.days, ANPD.state.weeks, ANPD.state.batteries])), pre, 'sessões/atividades/metas intocadas');
+    await p.reload(); await ready(p); eq((await nbStat(p)).n, it.length, 'persiste após recarregar');
+    const top = await p.locator('.nb-stats').innerText(); ok(/Erros\s*\d+/.test(top) && /Pendentes de confirmação\s*1/.test(top) && /Chutes\s*1/.test(top) && /Para revisar hoje\s*0/.test(top) && /Dominados\s*0/.test(top));
+    await p.locator('details[data-key="g:CE04"] > summary').click();
+    const ce04 = await p.locator('details[data-key="g:CE04"] > summary').innerText(); ok(/10 erros/.test(ce04) && /2 brancos/.test(ce04), ce04);
+    const lst = await p.locator('details[data-key^="t:CE04:"] > summary').allInnerTexts(); ok(lst.some((t) => /Listas/.test(t) && /6 erros/.test(t)) && lst.some((t) => /Controle de fluxo/.test(t) && /2 brancos/.test(t)), lst.join('|'));
+    ok(await p.locator('details[data-key="g:CE09:SQL"]').count() === 1 && await p.locator('details[data-key="g:CE09:BD"]').count() === 1, 'CE09 separa SQL e Banco de Dados');
+    eq(errors, []);
+  });
+  await test('T66', 'Caderno: proteção contra HTML malicioso (nada executa; texto aparece escapado)', async (mk) => {
+    const { p } = await nbImported(mk);
+    await p.fill('input[name=q]', 'onerror'); await p.waitForTimeout(400);
+    await p.locator('.nb-item').first().click(); await p.waitForSelector('.nb-q');
+    ok(/<img src=x onerror/.test(await p.locator('.nb-q').textContent()), 'texto literal');
+    eq(await ev(p, () => [window.__xss === undefined, document.querySelectorAll('.modal img, .modal script').length]), [true, 0]);
+  });
+  await test('T67', 'Caderno: pendente não conta; "Marquei E" e "Deixei em branco" fecham os totais; reversível', async (mk) => {
+    const { p } = await nbImported(mk); const fx = mkFixture().d;
+    const base = fx.resumo.A.acertos + fx.resumo.B.acertos, e0 = fx.resumo.A.erros + fx.resumo.B.errosConfirmados, b0 = fx.resumo.A.brancos + fx.resumo.B.brancosConfirmados;
+    const sc = () => ev(p, () => ANPD.notebook.scenarios().map((s) => [s.acertos, s.erros, s.brancos, s.open.length])[0]);
+    eq(await sc(), [base, e0, b0, 1]); const t = await p.locator('.card:has-text("Conferência")').innerText(); ok(new RegExp(`${base} acertos · ${e0 + 1} erros · ${b0} brancos`).test(t) && new RegExp(`${base} acertos · ${e0} erros · ${b0 + 1} brancos`).test(t) && new RegExp(`líquidos \\(acertos − erros\\): ${base - e0 - 1}`).test(t));
+    await p.locator('.card:has-text("Conferência") [data-action="nbResolve"][data-v="E"]').click(); await p.waitForTimeout(250);
+    eq(await sc(), [base, e0 + 1, b0, 0]); eq((await nbStat(p)).all.pendente, 0);
+    await p.locator('[data-action="nbResolve"][data-v=""]').first().click(); await p.waitForTimeout(250); eq(await sc(), [base, e0, b0, 1]);
+    await p.locator('.card:has-text("Conferência") [data-action="nbResolve"][data-v="branco"]').click(); await p.waitForTimeout(250);
+    eq(await sc(), [base, e0, b0 + 1, 0]); eq(await ev(p, () => ANPD.state.sessions.length), 21, 'horas intocadas');
+  });
+  await test('T68', 'Caderno: reimportação idempotente preserva status, notas, treinos e resolução', async (mk) => {
+    const { p } = await nbImported(mk); const k = nbKey('A001'), kb = nbKey('B' + String(mkFixture().d.itens.length).padStart(3, '0'));
+    await ev(p, async ([k, kb]) => { await ANPD.data.mutateNotebook((nb) => { const x = nb.items[k]; x.status = 'dominado'; x.note = 'minha nota'; x.cause = 'atencao'; x.nextReview = '2027-02-01'; x.attempts.push({ at: 1, date: '2027-01-01', answer: 'C', correct: true }); const y = nb.items[kb]; y.resolution = 'branco'; return nb; }); }, [k, kb]);
+    const before = await ev(p, () => JSON.stringify(ANPD.state.notebook.items));
+    await nbFile(p, mkFixture().txt); ok(/0 nova\(s\) · \d+ já existente/.test(await p.locator('.modal').innerText())); await nbApply(p);
+    eq(await ev(p, () => JSON.stringify(ANPD.state.notebook.items)), before, 'itens idênticos');
+    const x = await ev(p, (k) => ANPD.state.notebook.items[k], k); eq([x.status, x.note, x.cause, x.attempts.length], ['dominado', 'minha nota', 'atencao', 1]);
+  });
+  await test('T69', 'Caderno: busca sem acentos, filtros combinados, temas recorrentes e ordenação', async (mk) => {
+    const { p } = await nbImported(mk);
+    await p.fill('input[name=q]', 'distribuicao'); await p.waitForTimeout(350); ok(/Exibindo 5 de/.test(await p.locator('#nb-body').innerText()), 'busca sem acento');
+    await p.fill('input[name=q]', ''); await p.waitForTimeout(300);
+    await p.selectOption('select[name=prova]', 'B'); await p.selectOption('select[name=res]', 'erro'); await p.waitForTimeout(200);
+    const fx = mkFixture().d.itens; eq(Number((await p.locator('#nb-body').innerText()).match(/Exibindo (\d+)/)[1]), fx.filter((i) => i.prova === 'B' && i.resultado === 'erro').length);
+    await p.selectOption('select[name=bloco]', 'P1'); await p.waitForTimeout(200); ok(/Exibindo \d+ de/.test(await p.locator('#nb-body').innerText()));
+    await p.click('[data-action="nbReset"]'); await p.waitForTimeout(200);
+    await p.selectOption('select[name=flag]', 'chute'); await p.waitForTimeout(200); eq(Number((await p.locator('#nb-body').innerText()).match(/Exibindo (\d+)/)[1]), 1);
+    await p.click('[data-action="nbReset"]'); await p.waitForTimeout(200);
+    await p.selectOption('select[name=from]'.replace('select', 'input')  === '' ? 'x' : 'select[name=event]', EVT).catch(() => {}); await p.fill('input[name=from]', '2026-12-21'); await p.dispatchEvent('input[name=from]', 'change'); await p.waitForTimeout(250); ok(/Exibindo 0 de/.test(await p.locator('#nb-body').innerText()), 'filtro de data');
+    await p.click('[data-action="nbReset"]'); await p.waitForTimeout(200);
+    ok(await p.locator('.nb-rec .chip').count() >= 3, 'temas recorrentes'); await p.selectOption('select[name=sort]', 'erros'); await p.waitForTimeout(200);
+    eq(await p.locator('details.l1').first().getAttribute('data-key'), 'g:CE04', 'ordenado por erros confirmados');
+    await p.click('[data-action="nbQuick"][data-q="erro"]'); await p.waitForTimeout(200); ok(/Exibindo \d+ de/.test(await p.locator('#nb-body').innerText()));
+  });
+  await test('T70', 'Caderno: falhas não perdem dados (arquivo inválido, duplicata, disciplina inexistente, backup, timer, histórico vazio, concorrência)', async (mk) => {
+    const { p } = await nbCtx(mk);
+    for (const [bad, re] of [['---INICIO_DADOS---\n{ não é json\n---FIM_DADOS---', /JSON do arquivo é inválido/], ['sem marcadores', /Não encontrei o bloco/], [mkFixture({ mutate: (d) => d.itens.push({ ...d.itens[0] }) }).txt, /duplicad|repetido/], [mkFixture({ mutate: (d) => { d.itens[0].disciplina = 'ZZ99'; } }).txt, /não existe no dashboard/], [mkFixture({ mutate: (d) => { d.itens[0].numero = 0; } }).txt, /intervalo/], [mkFixture({ mutate: (d) => { d.data = '2026-13-45'; } }).txt, /Data do evento inválida/]]) {
+      await nbFile(p, bad); ok(re.test(await p.locator('.modal').innerText()), String(re)); ok(await p.locator('#imp-go').isDisabled()); await p.keyboard.press('Escape'); eq(await ev(p, () => ANPD.state.notebook), null);
+    }
+    await nbFile(p, mkFixture().txt);
+    await ev(p, () => { window.__v = ANPD.validateBackup; ANPD.validateBackup = () => ({ ok: false, errors: ['falha simulada'] }); }); await p.click('#imp-go'); await p.waitForSelector('#imp-status.err', { timeout: 5000 });
+    eq(await ev(p, () => ANPD.state.notebook), null, 'falha de backup → nada gravado'); await ev(p, () => { ANPD.validateBackup = window.__v; });
+    await p.click('#imp-go'); await p.waitForSelector('#imp-saved'); await p.check('#imp-saved');
+    await ev(p, () => ANPD.data.put('sessions', { id: 'late', date: '2026-12-28', subjectId: 'CB02', type: 'teoria', durationSec: 600, origin: 'manual' }));
+    await p.click('#imp-go'); await p.waitForSelector('#imp-status.err', { timeout: 5000 }); ok(/Nada foi gravado/.test(await p.locator('#imp-status').innerText())); eq(await ev(p, () => ANPD.state.notebook), null, 'concorrência → nada gravado');
+    await p.keyboard.press('Escape');
+    await ev(p, () => ANPD.startStudy({ subjectId: 'CB01', mode: 'up' })); await p.waitForTimeout(250); await nbFile(p, mkFixture().txt); ok(await p.locator('#imp-go').isDisabled()); ok(/cronômetro ativo/i.test(await p.locator('.modal').innerText())); await p.keyboard.press('Escape'); await ev(p, () => ANPD.timer.cancel());
+    const { ctx: c2 } = await mk({ time: P0 }); const q = await open(c2, '#/caderno-de-erros'); await nbFile(q, mkFixture().txt); ok(await q.locator('#imp-go').isDisabled()); ok(/histórico vazio/.test(await q.locator('.modal').innerText()));
+  });
+  const ANPD_OK = (v) => { if (!v.ok) throw new Error('validateBackup: ' + v.errors.join(';')); return true; };
+  await test('T71', 'Caderno: backup inclui o caderno; restaurar backup antigo (sem caderno) não apaga; mesclar une; falha de gravação reverte', async (mk) => {
+    const { p } = await nbCtx(mk); const old = await ev(p, () => ANPD.data.buildBackup()); ok('notebook' in old.data && old.data.notebook === null);
+    await nbFile(p, mkFixture().txt); await nbApply(p); const n1 = (await nbStat(p)).n; const nw = await ev(p, () => ANPD.data.buildBackup()); eq(Object.keys(nw.data.notebook.items).length, n1); ok(ANPD_OK(await ev(p, (b) => ANPD.validateBackup(b), nw)));
+    for (const mode of ['merge', 'replace']) { await ev(p, ([b, m]) => ANPD.restoreBackup(b, m), [old, mode]); eq((await nbStat(p)).n, n1, 'backup antigo não apaga o caderno (' + mode + ')'); }
+    await ev(p, async (k) => { await ANPD.data.mutateNotebook((nb) => { nb.items[k].note = 'nota local'; nb.items[k].updatedAt = Date.now() + 5000; return nb; }); }, nbKey('A001'));
+    await ev(p, ([b]) => ANPD.restoreBackup(b, 'merge'), [nw]); eq(await ev(p, (k) => ANPD.state.notebook.items[k].note, nbKey('A001')), 'nota local', 'mesclar preserva a edição mais nova');
+    const before = await ev(p, () => JSON.stringify(ANPD.state.notebook));
+    const msg = await ev(p, async () => { try { await ANPD.data.mutateNotebook((nb) => { nb.items = {}; return nb; }, { verify: async () => { throw new Error('verificação simulada'); } }); return 'gravou'; } catch (e) { return e.message; } });
+    eq(msg, 'verificação simulada'); eq(await ev(p, () => JSON.stringify(ANPD.state.notebook)), before); await p.reload(); await ready(p); eq(await ev(p, () => JSON.stringify(ANPD.state.notebook)), before, 'banco intacto após reverter');
+  });
+  await test('T72', 'Caderno: item — revelar solução, campos, revisões sugeridas, status, treino com histórico, arquivar', async (mk) => {
+    const { p } = await nbImported(mk); const k = nbKey('A001'); await ev(p, (k) => { ANPD.state.notebook && 0; document.querySelector('#view'); }, k);
+    await p.click('[data-action="nbReset"]').catch(() => {}); await p.fill('input[name=q]', 'A001'); await p.waitForTimeout(350); await p.locator('.nb-item').first().click(); await p.waitForSelector('#nb-form');
+    ok(await p.locator('.nb-reveal').isHidden(), 'solução oculta'); await p.click('[data-action="nbReveal"]'); ok(await p.locator('.nb-reveal').isVisible() && /Gabarito/.test(await p.locator('.nb-reveal').innerText()));
+    ok(/Não identificada/.test(await p.locator('select[name=cause]').innerText()) && (await p.locator('select[name=cause]').inputValue()) === '', 'causa inicialmente não identificada');
+    await p.click('[data-action="nbSuggest"][data-d="7"]'); eq(await p.locator('input[name=nextReview]').inputValue(), '2027-01-04');
+    await p.selectOption('select[name=cause]', 'atencao'); await p.fill('textarea[name=note]', 'anotação minha'); await p.selectOption('#nb-form select[name=flag]', 'duvida'); await p.click('#nb-form button[type=submit]'); await p.waitForTimeout(300);
+    let x = await ev(p, (k) => ANPD.state.notebook.items[k], k); eq([x.cause, x.note, x.flag, x.nextReview], ['atencao', 'anotação minha', 'duvida', '2027-01-04']);
+    await p.click('[data-action="nbStatus"][data-v="em_revisao"]'); await p.waitForTimeout(350); await p.click('[data-action="nbStatus"][data-v="dominado"]'); await p.waitForTimeout(350);
+    eq(await ev(p, (k) => ANPD.state.notebook.items[k].status, k), 'dominado'); await p.click('[data-action="nbStatus"][data-reopen="1"]'); await p.waitForTimeout(350); eq(await ev(p, (k) => ANPD.state.notebook.items[k].status, k), 'a_revisar');
+    await p.click('[data-action="nbTrain"]'); await p.waitForSelector('#nb-tr'); ok(!/Explicação fictícia/.test(await p.locator('.modal').last().innerText()), 'solução oculta no treino'); await p.click('#nb-tr [data-a="C"]'); await p.waitForTimeout(300);
+    x = await ev(p, (k) => ANPD.state.notebook.items[k], k); eq([x.attempts.length, x.attempts[0].correct, x.result], [1, true, 'erro'], 'treino não altera o resultado original');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150); await p.click('[data-action="nbArchive"]'); await p.waitForTimeout(300);
+    eq(await ev(p, (k) => ANPD.state.notebook.items[k].archived, k), true); eq((await nbStat(p)).n, mkFixture().d.itens.length, 'arquivar não apaga');
+  });
+  await test('T73', 'Caderno: itens manuais e reforço (reforço não altera estatísticas de prova); lista imprimível e exportação', async (mk) => {
+    const { p } = await nbImported(mk); const s0 = await nbStat(p);
+    await ev(p, () => ANPD.actions.nbNew()); await p.waitForSelector('select[name=kind]'); await p.selectOption('select[name=kind]', 'reforco'); await p.selectOption('select[name=subjectId]', 'CE04'); await p.fill('input[name=tema]', 'Tema de reforço'); await p.fill('input[name=frequency]', '3'); await p.click('button[type=submit]'); await p.waitForTimeout(300);
+    const s1 = await nbStat(p); eq(s1.n, s0.n + 1); eq(s1.all.erro, s0.all.erro); await p.waitForTimeout(100);
+    ok(!/Tema de reforço.*10 erros/.test(await p.locator('#nb-body').innerText()));
+    eq(await p.locator('.nb-stats').innerText().then((t) => Number((t.match(/Erros\s*(\d+)/) || [])[1])), s0.all.erro, 'painel não muda');
+    await ev(p, () => ANPD.actions.nbNew()); await p.waitForSelector('select[name=kind]'); await p.selectOption('select[name=subjectId]', 'CE01'); await p.fill('input[name=tema]', 'Outra prova'); await p.fill('input[name=examName]', 'Simulado fictício X'); await p.click('button[type=submit]'); await p.waitForTimeout(300);
+    eq((await nbStat(p)).all.erro, s0.all.erro + 1, 'erro de outra prova entra como erro');
+    await ev(p, () => { window.print = () => { window.__printed = document.querySelector('#print-root').innerText; }; ANPD.actions.nbPrint(); }); await p.waitForTimeout(250); const pr = await ev(p, () => window.__printed); ok(/Lista de reforço/.test(pr) && /A001/.test(pr) && !/Explicação fictícia/.test(pr), 'impressão sem solução');
+    await ev(p, () => window.dispatchEvent(new Event('afterprint'))); eq(await p.locator('#print-root').count(), 0);
+    await ev(p, () => ANPD.actions.nbExport()); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-x="json"]')]); const j = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8')); eq(j.format, 'anpd-error-notebook');
+    const [dc] = await Promise.all([p.waitForEvent('download'), p.click('[data-x="csv"]')]); ok(/Tema de reforço/.test(require('fs').readFileSync(await dc.path(), 'utf8')));
+  });
+  await test('T74', 'Caderno: ajustes de revisão — guardados sem plano; aplicados como nota privada; desfazer só os ajustes', async (mk) => {
+    const { ctx, p } = await nbCtx(mk, { time: '2026-12-28T10:00:00-03:00' });
+    await nbFile(p, mkFixture().txt); await nbApply(p); eq(await ev(p, () => ANPD.state.notebook.adjSource.entries.length), 9); eq(await ev(p, () => Object.keys(ANPD.state.notebook.adjustments).length), 0, 'plano inativo: nada aplicado');
+    await p.goto(BASE + 'index.html#/cronograma'); await ready(p); await openPlan(p); await applyViaUI(p); await p.keyboard.press('Escape'); await p.goto(BASE + 'index.html#/caderno-de-erros'); await ready(p);
+    const acts0 = await ev(p, () => JSON.stringify(ANPD.state.activities));
+    await p.click('[data-action="nbAdjOpen"]'); await p.waitForSelector('.imp-e'); const rows = await p.locator('.imp-e').count(); ok(rows === 9, 'entradas: ' + rows);
+    ok(await p.locator('.imp-e:checked').count() === 8, 'a ambígua vem desmarcada'); ok(/ambíguo/.test(await p.locator('.modal tbody').innerText()));
+    await nbApply(p); const adj = await ev(p, () => ANPD.state.notebook.adjustments); eq(Object.keys(adj).length, 8);
+    eq(await ev(p, () => JSON.stringify(ANPD.state.activities)), acts0, 'atividades, assuntos e horas intactos');
+    eq(await ev(p, () => [ANPD.calc.weekGoal('2026-12-28') / 60, ANPD.state.sessions.length]), [3900, 21]);
+    await p.goto(BASE + 'index.html#/cronograma'); await ready(p); ok(await p.locator('.nb-adj:has-text("rotina fictícia de rastreio")').count() >= 1, 'nota aparece no card');
+    await p.goto(BASE + 'index.html#/caderno-de-erros'); await ready(p); await p.click('[data-action="nbAdjUndo"]'); await p.click('.modal-f .btn.primary, .modal-f [data-confirm]').catch(() => {}); await p.waitForTimeout(500);
+    eq(await ev(p, () => [Object.keys(ANPD.state.notebook.adjustments).length, Object.keys(ANPD.state.notebook.items).length, ANPD.state.notebook.adjSource.entries.length]), [0, mkFixture().d.itens.length, 9]);
+    eq(await ev(p, () => JSON.stringify(ANPD.state.activities)), acts0);
+  });
+  await test('T75', 'Caderno: bloco que já passou → orientação vai para a próxima revisão aberta; blocos iniciados não são tocados', async (mk) => {
+    const { p } = await nbCtx(mk, { time: '2026-12-30T08:00:00-03:00' });
+    await nbFile(p, mkFixture().txt); await nbApply(p); await p.goto(BASE + 'index.html#/cronograma'); await ready(p); await openPlan(p); await applyViaUI(p); await p.keyboard.press('Escape');
+    const started = 'act_S02_2026-12-30_CE04_main'; await ev(p, (id) => ANPD.data.put('sessions', { id: 'st1', date: '2026-12-30', subjectId: 'CE04', type: 'teoria', durationSec: 300, origin: 'manual', activityId: id }), started);
+    await p.goto(BASE + 'index.html#/caderno-de-erros'); await ready(p); await p.click('[data-action="nbAdjOpen"]'); await p.waitForSelector('.imp-e');
+    const t = await ev(p, () => { const o = {}; ANPD.notebook.analyzeAdj(ANPD.state.notebook.adjSource.entries).forEach((r) => { o[r.e.dd + ' ' + r.e.subjectId + ' ' + (r.e.role || '')] = [r.state, r.sug && r.sug.date, r.sug && r.sug.review]; }); return o; });
+    eq(t['28/12 CE04 '], ['redirecionado', '2027-01-03', true], 'CE04 de 28/12 → próxima revisão aberta'); eq(t['03/01 CE04 '][0], 'direto'); eq(t['29/12 CE02 '][0], 'redirecionado');
+    await nbApply(p); const adj = await ev(p, () => ANPD.state.notebook.adjustments); ok(!(started in Object.fromEntries(Object.entries(adj).map(([k]) => ['act_' + k.replace(/\|/g, '_'), 1]))), 'bloco iniciado não recebe nota');
+  });
+  await test('T76', 'Caderno: JSON puro compatível; rota no menu do celular sem rolagem horizontal', async (mk) => {
+    const { p } = await nbCtx(mk); const fx = mkFixture();
+    await nbFile(p, JSON.stringify(fx.d), 'caderno.json'); ok(/Total/.test(await p.locator('.modal').innerText()) && !(await p.locator('#imp-go').isDisabled())); await nbApply(p); eq((await nbStat(p)).n, fx.d.itens.length);
+    await p.setViewportSize({ width: 390, height: 800 }); await p.goto(BASE + 'index.html#/hoje'); await ready(p);
+    const more = p.locator('#tabbar button.tab'); await more.last().click(); await p.waitForTimeout(250); ok(await p.locator('text=Caderno de erros').count() >= 1, 'menu "Mais" do celular lista o caderno');
+    await p.keyboard.press('Escape'); await p.setViewportSize({ width: 360, height: 740 }); await p.goto(BASE + 'index.html#/caderno-de-erros'); await ready(p); await p.waitForTimeout(300);
+    eq(await ev(p, () => document.documentElement.scrollWidth <= window.innerWidth + 1), true, 'sem rolagem horizontal');
   });
 
   await browser.close();

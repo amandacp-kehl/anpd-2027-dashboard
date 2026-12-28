@@ -261,6 +261,9 @@
       const a = obj.data.activeSession;
       if (a != null && !(isObj(a) && typeof a.id === 'string' && typeof a.subjectId === 'string' && Array.isArray(a.segments) && num(a.startTs))) errors.push('Sessão ativa inválida.');
       if (!(obj.data.settings || []).some((x) => x.key === 'main')) errors.push('Configurações principais ausentes.');
+      const nb = obj.data.notebook;
+      if (nb != null && !(isObj(nb) && nb.key === 'notebook' && isObj(nb.items))) errors.push('Caderno de erros inválido no backup.');
+      else if (nb) counts.cadernoDeErros = Object.keys(nb.items).length;
     }
     if (errors.length) return { ok: false, errors };
     const sess = obj.data.sessions.filter((s) => !s.deletedAt);
@@ -306,6 +309,11 @@
       const curActive = await R(meta.get('activeSession'));
       if (mode === 'replace') { await R(meta.delete('activeSession')); const a = adaptActive(data.activeSession); if (a) await R(meta.put(a)); }
       else if (!curActive && data.activeSession) { const a = adaptActive(data.activeSession); if (a) await R(meta.put(a)); }
+      // Caderno de erros: backup antigo (sem caderno) NUNCA apaga o caderno atual; mesclar une por ocorrência.
+      if (data.notebook && A.notebook) {
+        const curNb = await R(meta.get('notebook'));
+        await R(meta.put(mode === 'replace' || !curNb ? data.notebook : A.notebook.merge(curNb, data.notebook)));
+      }
       await R(meta.put({ key: 'seeded', at: u.now(), schema: C.DB_VERSION, note: 'restaurado' }));
     });
     if (mode === 'replace' && data.preferences && typeof data.preferences === 'object') {

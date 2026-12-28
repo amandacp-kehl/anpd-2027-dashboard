@@ -13,6 +13,7 @@
     { path: 'historico', view: 'history', label: 'Histórico', icon: 'history' },
     { path: 'relatorios', view: 'reports', label: 'Relatórios', icon: 'chart' },
     { path: 'desempenho', view: 'performance', label: 'Desempenho', icon: 'target' },
+    { path: 'caderno-de-erros', view: 'notebook', label: 'Caderno de erros', icon: 'flag' },
     { path: 'configuracoes', view: 'settings', label: 'Configurações', icon: 'settings' }
   ];
   A.routes = ROUTES;

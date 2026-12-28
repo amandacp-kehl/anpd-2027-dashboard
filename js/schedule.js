@@ -94,6 +94,7 @@
       title: 'Detalhes da atividade', size: 'md',
       body: `<div class="finish-sum"><div>${ui.subjectChip(sub)} <strong>${esc(sub ? sub.name : a.subjectId)}</strong> ${ui.statusPill(i.status)}</div><p>${esc(a.topic || 'Sem assunto definido')}</p></div>
         <div class="stats s3"><div class="stat"><span class="stat-l">Data</span><span class="stat-v">${u.fmtDate(a.date)}</span></div><div class="stat"><span class="stat-l">Planejado</span><span class="stat-v tnum">${fmtL(a.plannedSec)}</span></div><div class="stat"><span class="stat-l">Realizado</span><span class="stat-v tnum">${fmtL(i.actual)}</span></div></div>
+        ${A.nbAdjFor && A.nbAdjFor(a).length ? `<div class="banner info">${u.icon('flag', 16)}<span><b>Orientação privada de revisão:</b> ${A.nbAdjFor(a).map((x) => esc(x.text)).join(' · ')}</span></div>` : ''}
         ${a.planKey ? `<p class="hint">Plano <b>${esc(a.planId)}</b> · chave fixa <code>${esc(a.planKey)}</code>${a.review ? ' · revisão provisória [R]' : ''}</p>` : ''}
         ${a.statusOverride === 'done' && i.actual < a.plannedSec ? '<p class="hint">Marcada como concluída manualmente — nenhuma hora foi criada por isso.</p>' : ''}
         <h4>Sessões vinculadas (${sess.length})</h4>${sess.length ? `<ul class="plain">${sess.map((s) => `<li>${u.fmtDate(s.date)}${s.startTs ? ' ' + u.fmtTime(s.startTs) : ''} · ${esc(calc.activityType(s.type).label)} · <b class="tnum">${u.fmtDur(s.durationSec)}</b></li>`).join('')}</ul>` : '<p class="muted">Nenhuma sessão vinculada ainda.</p>'}`,
@@ -269,6 +270,7 @@
         ${closed || i.status === 'done' ? ui.statusPill(i.status).replace('pill', 'pill xs') : `<button class="icon-btn xs ok" data-action="startActivity" data-id="${a.id}" aria-label="Iniciar ${esc(sub ? sub.name : '')}">${u.icon('play', 12)}</button>`}
         <button class="icon-btn xs" data-action="activityMenu" data-id="${a.id}" aria-label="Mais ações" aria-haspopup="menu">${u.icon('more', 14)}</button></div>
       <div class="am-t">${esc(a.topic || '—')}</div>
+      ${A.nbAdjHtml ? A.nbAdjHtml(a) : ''}
       <div class="am-f">${ui.bar(closed ? 0 : i.pct, { size: 'xs', color })}<span class="tnum">${u.fmtDur(i.actual)}/${u.fmtDur(a.plannedSec)}</span></div></article>`;
   }
   A.currentWeekParam = () => weekParam;
