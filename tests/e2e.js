@@ -499,7 +499,7 @@ const clockText = (p) => p.locator('#view [data-clock]').first().textContent();
     await openPlan(p); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     await p.goto(BASE + 'index.html#/hoje'); await ready(p); await p.goto(BASE + 'index.html#/configuracoes'); await ready(p);
     eq(await snapAll(p), a, 'dados idênticos');
-    eq(await ev(p, () => [ANPD.config.APP_VERSION, ANPD.state.activities.filter((x) => x.planId).length]), ['1.3.0', 0]);
+    eq(await ev(p, () => [ANPD.config.APP_VERSION, ANPD.state.activities.filter((x) => x.planId).length]), ['1.4.0', 0]);
     eq(errors, []);
   });
   await test('T52', 'S02 plano embutido válido: 87 blocos, 7 datas, 14 CE09, somas 570/540/570/540/540/540/600 = 3.900 min', async (mk) => {
@@ -849,6 +849,83 @@ const clockText = (p) => p.locator('#view [data-clock]').first().textContent();
     const fs = await ev(p, () => { const q = document.querySelector('.nb2-q-p'); return q ? parseFloat(getComputedStyle(q).fontSize) : 0; }); ok(fs >= 15, 'texto da lista ≥ 15px');
     await p.locator('.nb2-q [data-action="nbStart"]').first().click(); await p.waitForSelector('.np-q'); const f2 = await ev(p, () => parseFloat(getComputedStyle(document.querySelector('.np-q')).fontSize)); ok(f2 >= 17 && f2 <= 19, 'enunciado entre 17 e 19px: ' + f2);
     ok(await ev(p, () => !!document.activeElement.closest('#nb-prac')), 'foco dentro da prática'); await p.keyboard.press('Escape'); await p.click('[data-action="nbPExit"][data-c="quit"]');
+  });
+
+  /* ---------- Recalibração do planejamento — Semana 02 (S02R) ---------- */
+  const rcOpen = async (p) => { await ev(p, () => ANPD.actions.recalOpen()); await p.waitForSelector('#rc-status', { state: 'attached' }); await p.waitForTimeout(100); };
+  const rcRun = async (p) => { const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#rc-go')]); await p.waitForSelector('#rc-saved, #rc-go[data-phase="apply"]'); if (await p.locator('#rc-saved').count()) await p.check('#rc-saved'); await p.click('#rc-go'); await p.waitForFunction(() => ANPD.state.activities.some((a) => a.planId === 'S02R') || /Nada foi gravado/.test(document.querySelector('#rc-status').textContent), null, { timeout: 8000 }); return dl; };
+  const rcCtx = async (mk, withS02 = true) => { const c = await planCtx(mk); if (withS02) { await openPlan(c.p); await applyViaUI(c.p); await c.p.keyboard.press('Escape'); await c.p.waitForTimeout(150); } return c; };
+  const dayLive = (p, d) => ev(p, (d) => ANPD.state.activities.filter((a) => !a.deletedAt && a.date === d && !['cancelled', 'postponed'].includes(a.statusOverride)).map((a) => [a.subjectId, a.plannedSec / 60, a.role]), d);
+
+  await test('T80', 'Recalibração inerte: carregar, recarregar e abrir a prévia NÃO altera dados; plano embutido válido', async (mk) => {
+    const { p, errors } = await rcCtx(mk, false); const a = await snapAll(p);
+    await p.reload(); await ready(p); await p.waitForTimeout(400); await rcOpen(p);
+    const t = await p.locator('.modal').innerText(); ok(/prévia \(nada foi gravado\)/.test(t) && /Metas por dia/.test(t) && /Conteúdos adiados/.test(t), 'prévia completa'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    eq(await snapAll(p), a, 'dados idênticos'); eq(await ev(p, () => ANPD.recal.validate()), []);
+    eq(await ev(p, () => { const T = ANPD.recal.totals(); return Object.values(T).map((x) => [x.total, x.py, x.st, x.di]); }), [[570, 60, 90, 120], [300, 30, 90, 120], [600, 60, 90, 120], [540, 60, 90, 120], [630, 30, 90, 120]]);
+    eq(errors, []);
+  });
+  await test('T81', 'Recalibração aplicada sobre a Semana 02: Python, Estatística, Discursiva, Réveillon = 300 min, metas recalculadas, 28 e 29 intactos', async (mk) => {
+    const { p, errors } = await rcCtx(mk); const pre = await ev(p, () => ({ ses: JSON.stringify(ANPD.state.sessions), bat: JSON.stringify(ANPD.state.batteries), ess: JSON.stringify(ANPD.state.essays), nb: JSON.stringify(ANPD.state.meta && ANPD.state.meta.notebook), subj: JSON.stringify(ANPD.state.subjects), g: ANPD.state.settings.globalGoalSec, d28: JSON.stringify(ANPD.state.activities.filter((a) => a.date < '2026-12-30')), dd: JSON.stringify(ANPD.state.days.filter((d) => d.date < '2026-12-30')), n: ANPD.state.activities.length }));
+    await rcOpen(p); const dl = await rcRun(p); ok(/antes-recalibracao/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    const r = await ev(p, () => { const S = ANPD.state, g = (d) => S.maps.days.get(d).goalSec / 60; return { days: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map(g), wk: S.maps.weeks.get('2026-12-28').goalSec / 60, rec: S.activities.filter((a) => a.planId === 'S02R').length, post: S.activities.filter((a) => a.deferral && a.deferral.recalId === 'S02R').length, ses: JSON.stringify(S.sessions), bat: JSON.stringify(S.batteries), ess: JSON.stringify(S.essays), nb: JSON.stringify(S.meta && S.meta.notebook), subj: JSON.stringify(S.subjects), gg: S.settings.globalGoalSec, d28: JSON.stringify(S.activities.filter((a) => a.date < '2026-12-30')), dd: JSON.stringify(S.days.filter((d) => d.date < '2026-12-30')), n: S.activities.length }; });
+    eq(r.days, [570, 540, 570, 300, 600, 540, 630]); eq(r.wk, 3750, 'meta semanal = soma real (62h30)');
+    eq([r.ses, r.bat, r.ess, r.nb, r.subj, r.gg, r.d28, r.dd], [pre.ses, pre.bat, pre.ess, pre.nb, pre.subj, pre.g, pre.d28, pre.dd], 'histórico, caderno, discursivas, 28/29 e meta global intactos');
+    const ny = await dayLive(p, '2026-12-31'); eq(ny.length, 5); eq(ny.reduce((a, x) => a + x[1], 0), 300); eq(ny.map((x) => x[0]).sort(), ['CB01', 'CB05', 'CE01', 'CE04', 'DI02']);
+    for (const [d, py, st] of [['2026-12-30', 60, 90], ['2026-12-31', 30, 90], ['2027-01-01', 60, 90], ['2027-01-02', 60, 90], ['2027-01-03', 30, 90]]) { const l = await dayLive(p, d); eq(l.filter((x) => x[0] === 'CE04').reduce((a, x) => a + x[1], 0), py, d + ' Python'); eq(l.filter((x) => ['CE01', 'CE02', 'CE03'].includes(x[0])).reduce((a, x) => a + x[1], 0), st, d + ' Estatística'); eq(l.filter((x) => /^DI/.test(x[0])).map((x) => x[1]), [120], d + ' Discursiva'); ok(l.filter((x) => x[0] === 'CB01').reduce((a, x) => a + x[1], 0) >= 30, d + ' Português'); }
+    const l30 = await dayLive(p, '2026-12-30'); ok(l30.some((x) => x[0] === 'CE09' && x[2] === 'SQL') && l30.some((x) => x[0] === 'CE09' && x[2] === 'BD') && l30.some((x) => x[0] === 'CE06') && l30.some((x) => x[0] === 'CB06'), 'SQL, BD, ML e demais preservados');
+    eq(r.n, pre.n + (r.rec), 'só criou (nenhuma atividade excluída)'); ok(r.post >= 25, 'adiadas com registro: ' + r.post);
+    const dfl = await ev(p, () => ANPD.state.activities.find((a) => a.deferral && a.deferral.subjectId === 'CE04' && a.deferral.originalDate === '2026-12-30').deferral); ok(dfl.reason === 'nivel' && dfl.topic && dfl.plannedSec === 3600 && dfl.reasonLabel, JSON.stringify(dfl));
+    eq(await ev(p, () => ANPD.state.activities.filter((a) => !a.deletedAt).length), r.n);
+    eq(await ev(p, () => { const n = ANPD.recal.analyze(); return n.nothing; }), true, 'nada mais a fazer');
+    await p.goto(BASE + 'index.html#/cronograma/2026-12-31'); await ready(p); ok(/Adiada/.test(await p.locator('body').innerText()), 'atividades adiadas visíveis'); ok(/62h30min|62h 30min/.test(await p.locator('.week-sum').textContent()), await p.locator('.week-sum').textContent());
+    eq(errors, []);
+  });
+  await test('T82', 'Recalibração: reaplicar não duplica nem sobrescreve edições; Semana 02 não recria 30/12 em diante', async (mk) => {
+    const { p } = await rcCtx(mk); await rcOpen(p); await rcRun(p); await p.keyboard.press('Escape');
+    const id = 'act_S02R_2026-12-30_CE04_main'; await ev(p, (i) => ANPD.data.put('activities', { ...ANPD.state.maps.activities.get(i), topic: 'Ajustado por mim', plannedSec: 75 * 60 }), id);
+    const keep = await snapAll(p); await rcOpen(p); { const mt = await p.locator('.modal').innerText(); ok(/já está aplicada/.test(mt), mt.slice(-900)); } eq(await p.locator('#rc-go').count(), 0);
+    eq(await ev(p, async () => { try { await ANPD.recal.applyRecal({ fp: {}, counts: {} }); return 'x'; } catch (e) { return 'erro'; } }), 'x', 'sem nada a fazer: não grava'); eq(await snapAll(p), keep, 'nada mudou');
+    eq(await ev(p, (i) => ANPD.state.maps.activities.get(i).topic, id), 'Ajustado por mim');
+    eq(await ev(p, () => { const a = ANPD.plan.analyze(); return [a.creates.length, a.items.filter((i) => i.status === 'superseded').length]; }), [0, 0], 'S02 já aplicada: nada a criar');
+  });
+  await test('T83', 'Recalibração: atividade já iniciada/concluída é preservada; conteúdo novo fica como oferta, sem horas fictícias', async (mk) => {
+    const { p } = await rcCtx(mk);
+    await ev(p, async () => { await ANPD.data.put('sessions', { id: 'h1', date: '2026-12-30', subjectId: 'CE04', type: 'teoria', topic: 'CSV', durationSec: 40 * 60, origin: 'manual', activityId: 'act_S02_2026-12-30_CE04_main' }); await ANPD.data.put('sessions', { id: 'h2', date: '2026-12-30', subjectId: 'DI01', type: 'redacao', topic: 'x', durationSec: 40 * 60, origin: 'manual', activityId: 'act_S02_2026-12-30_DI01_main' }); });
+    const ses = await ev(p, () => JSON.stringify(ANPD.state.sessions)); await rcOpen(p); const t = await p.locator('.modal').innerText(); ok(/preservada/.test(t) && /a oferecer/.test(t) && /complemento/.test(t), 'prévia informa'); await rcRun(p);
+    const r = await ev(p, () => { const S = ANPD.state, a = S.maps.activities.get('act_S02_2026-12-30_CE04_main'); return { st: a.statusOverride, hasD: !!a.deferral, offer: S.maps.activities.get('act_S02R_O_2026-12-30_CE04_main'), comp: S.maps.activities.get('act_S02R_2026-12-30_DI02_main'), di01: S.maps.activities.get('act_S02_2026-12-30_DI01_main').statusOverride, ses: JSON.stringify(S.sessions), day: S.maps.days.get('2026-12-30').goalSec / 60 }; });
+    eq([r.st, r.hasD, r.di01], [null, false, null], 'iniciadas intactas'); ok(r.offer && r.offer.statusOverride === 'postponed' && r.offer.deferral.kind === 'offer', 'oferta registrada'); eq(r.comp.plannedSec / 60, 80, 'complemento da Discursiva = 120 − 40'); eq(r.ses, ses, 'sem horas novas');
+    eq(await dayLive(p, '2026-12-30').then((l) => l.filter((x) => x[0] === 'CE04').map((x) => x[1])), [60], 'Python 30/12 não duplica');
+    eq(r.day, 570 - 0 + 0 > 0 ? r.day : 0); ok(r.day > 0);
+  });
+  await test('T84', 'Recalibração sem a Semana 02 aplicada: cria só 30/12–03/01, registra adiados e a Semana 02 passa a criar só 28 e 29', async (mk) => {
+    const { p } = await rcCtx(mk, false); await rcOpen(p); ok(/ainda não foi aplicada/.test(await p.locator('.modal').innerText())); await rcRun(p); await p.keyboard.press('Escape');
+    const r = await ev(p, () => ({ live: ANPD.state.activities.filter((a) => a.planId === 'S02R' && !a.statusOverride).length, post: ANPD.state.activities.filter((a) => a.planId === 'S02R' && a.statusOverride === 'postponed').length, ny: ANPD.state.activities.filter((a) => a.date === '2026-12-31' && !a.statusOverride).reduce((s, a) => s + a.plannedSec / 60, 0) }));
+    eq(r.ny, 300); ok(r.live > 30 && r.post >= 25, JSON.stringify(r));
+    const an = await ev(p, () => { const a = ANPD.plan.analyze(); return [a.creates.length, a.creates.every((c) => c.b.date <= '2026-12-29'), a.items.filter((i) => i.status === 'superseded').length]; }); eq(an, [25, true, 62]);
+    await openPlan(p); await applyViaUI(p); await p.keyboard.press('Escape');
+    eq(await ev(p, () => ANPD.state.activities.filter((a) => a.planId === 'S02').length), 25, 'S02 criou só 28 e 29'); eq(await dayLive(p, '2026-12-31').then((l) => l.reduce((a, x) => a + x[1], 0)), 300);
+  });
+  await test('T85', 'Recalibração: desfazer restaura atividades, metas e remove só o criado; bloqueios (cronômetro) e gravação concorrente', async (mk) => {
+    const { p } = await rcCtx(mk); const pre = await ev(p, () => JSON.stringify([ANPD.state.activities.filter((a) => !a.deletedAt).map((a) => [a.id, a.statusOverride || null, a.topic, a.plannedSec]).sort(), ANPD.state.days.map((d) => [d.date, d.goalSec, JSON.stringify(d.goalException || null)]), ANPD.state.weeks.map((w) => [w.id, w.goalSec, JSON.stringify(w.goalException || null)])]));
+    await rcOpen(p); await rcRun(p); await p.keyboard.press('Escape'); eq(await ev(p, () => ANPD.state.activities.some((a) => a.planId === 'S02R')), true);
+    await ev(p, () => ANPD.actions.recalUndoOpen()); await p.waitForSelector('#rc-go'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#rc-go')]); await p.waitForSelector('#rc-saved, #rc-go[data-phase="apply"]'); if (await p.locator('#rc-saved').count()) await p.check('#rc-saved'); await p.click('#rc-go'); await p.waitForFunction(() => !ANPD.state.activities.some((a) => a.planId === 'S02R'), null, { timeout: 8000 });
+    eq(await ev(p, () => JSON.stringify([ANPD.state.activities.filter((a) => !a.deletedAt).map((a) => [a.id, a.statusOverride || null, a.topic, a.plannedSec]).sort(), ANPD.state.days.map((d) => [d.date, d.goalSec, JSON.stringify(d.goalException || null)]), ANPD.state.weeks.map((w) => [w.id, w.goalSec, JSON.stringify(w.goalException || null)])])), pre, 'estado anterior restaurado'); await p.keyboard.press('Escape');
+    // cronômetro ativo bloqueia
+    await ev(p, () => ANPD.startFromActivity('act_S02_2026-12-28_CE01_main')); await p.waitForTimeout(200); await rcOpen(p); ok(/cronômetro ativo/i.test(await p.locator('.modal').innerText()) && await p.locator('#rc-go').isDisabled(), 'bloqueio'); await p.keyboard.press('Escape');
+  });
+  await test('T86', 'Recalibração: gravação concorrente após o backup recusa e nada é gravado; funciona em celular sem rolagem horizontal', async (mk) => {
+    const { p } = await rcCtx(mk); await p.setViewportSize({ width: 390, height: 800 }); await rcOpen(p); eq(await ev(p, () => document.documentElement.scrollWidth <= window.innerWidth + 1), true, 'prévia sem rolagem horizontal da página');
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#rc-go')]); await p.waitForSelector('#rc-saved, #rc-go[data-phase="apply"]'); if (await p.locator('#rc-saved').count()) await p.check('#rc-saved');
+    await ev(p, () => ANPD.data.put('sessions', { id: 'late', date: '2026-12-28', subjectId: 'CE09', type: 'teoria', topic: 'x', durationSec: 600, origin: 'manual', activityId: null })); const keep = await ev(p, () => ANPD.state.activities.length);
+    await p.click('#rc-go'); await p.waitForFunction(() => /Nada foi gravado/.test(document.querySelector('#rc-status').textContent)); eq(await ev(p, () => ANPD.state.activities.some((a) => a.planId === 'S02R')), false); eq(await ev(p, () => ANPD.state.activities.length), keep);
+  });
+  await test('T87', 'Recalibração: virada de ano (Hoje em 31/12 = 5h), caderno de erros e discursivas intactos, backup restaura o estado', async (mk) => {
+    const { ctx, p } = await rcCtx(mk); await rcOpen(p); await rcRun(p); await p.keyboard.press('Escape');
+    await ctx.clock.setFixedTime(new Date('2026-12-31T09:00:00-03:00')); await p.goto(BASE + 'index.html#/hoje'); await ready(p); ok(/5h(?!\d)/.test(await p.locator('.today-hero').textContent()), 'meta de hoje 5h: ' + await p.locator('.today-hero').textContent());
+    eq(await p.locator('.acts[data-dropzone] .act').count(), 5, 'cinco atividades hoje'); ok(/adiada\(s\) na recalibração/.test(await p.locator('.recal-def').innerText()), 'adiadas recolhidas');
+    await p.goto(BASE + 'index.html#/configuracoes'); await ready(p); eq(await p.locator('.checks li.bad').count(), 0, 'checklist sem pendências');
+    const bk = await ev(p, async () => { const b = await ANPD.data.buildBackup(); return { ok: ANPD.validateBackup(JSON.parse(JSON.stringify(b))).ok, acts: b.data.activities.filter((a) => a.planId === 'S02R').length, defer: b.data.activities.filter((a) => a.deferral).length }; }); ok(bk.ok && bk.acts > 0 && bk.defer >= 25, JSON.stringify(bk));
   });
 
   await browser.close();

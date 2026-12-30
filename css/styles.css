@@ -493,3 +493,11 @@ html.modal-open #nb-prac~.modal-wrap{z-index:120}
 @media (max-width:1000px){.nb2-kpis{grid-template-columns:repeat(2,1fr)}.nb2-grid2{grid-template-columns:1fr}.nb2-topic{grid-template-columns:1fr}.nb2-evo li{grid-template-columns:32px 1fr}.nb2-evo-b,.nb2-evo-t{grid-column:2;text-align:left}}
 @media (max-width:640px){.nb2 h1{font-size:1.45rem}.nb2-head-act{width:100%}.nb2-head-act>.btn{flex:1}.nb2-kpis.s3,.nb2-kpis.flat{grid-template-columns:repeat(2,1fr)}.nb2-kpi-n{font-size:1.9rem}.nb2-hbars button{grid-template-columns:30px 1fr 30px}.nb2-hb-t{grid-column:1/-1;grid-row:2}.np-answers{grid-template-columns:1fr}.np-cmp{grid-template-columns:1fr}.nb2-qlist{grid-template-columns:1fr}.nb2-card{padding:16px}.nb2-prio-list button{grid-template-columns:32px 1fr auto}.nb2-pl-q{display:none}.np-q{font-size:18px}}
 @media (prefers-reduced-motion:reduce){.nb2,#nb-prac,.nb2 *{animation:none!important;transition:none!important}}
+
+.recal-def{margin-top:10px;font-size:.9rem}.recal-def>summary{cursor:pointer;color:var(--text2);padding:6px 2px;min-height:32px}.recal-def[open]>summary{margin-bottom:6px}
+/* tabelas "compactas" não são o cronômetro compacto (.compact) */
+table.compact{display:table;position:static;gap:0;padding:0;border:0;border-radius:0;background:none;max-width:none;box-shadow:none;left:auto;right:auto;bottom:auto}
+table.compact[hidden]{display:none}
+#rc-body,#plan-body{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media (max-width:640px){#rc-body .stats,#plan-body .stats{grid-template-columns:repeat(2,minmax(0,1fr))}#rc-body .tscroll{max-width:calc(100vw - 52px)}}
+#rc-body td:first-child,#rc-body th{overflow-wrap:normal;white-space:nowrap}

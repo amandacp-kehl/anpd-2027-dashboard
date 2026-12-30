@@ -161,10 +161,12 @@
     if (missing.length) blockers.push('Disciplinas ausentes: ' + missing.join(', ') + '. O plano não cria disciplinas.');
 
     const byKey = new Map(S.activities.filter(isPlanAct).map((a) => [a.planKey, a]));
-    const others = S.activities.filter((a) => !isPlanAct(a) && live(a) && a.date >= PLAN.start && a.date <= PLAN.end);
+    const others = S.activities.filter((a) => !isPlanAct(a) && a.planId !== 'S02R' && live(a) && a.date >= PLAN.start && a.date <= PLAN.end);
     const adopted = new Set();
+    const sup = S.activities.some((a) => a.planId === 'S02R' && !a.deletedAt), SUP_FROM = '2026-12-30'; // a recalibração substitui os blocos a partir de 30/12
     const items = bl.map((b) => {
       const ex = S.maps.activities.get(b.id) || byKey.get(b.key);
+      if (!ex && sup && b.date >= SUP_FROM) return { b, status: 'superseded' };
       if (ex) return { b, status: 'exists', ex };
       const eq = others.find((o) => !adopted.has(o.id) && o.date === b.date && o.subjectId === b.subjectId && o.plannedSec === b.plannedSec && u.norm(o.topic) === u.norm(b.topic));
       if (eq) { adopted.add(eq.id); return { b, status: 'adopt', ex: eq }; }
@@ -178,11 +180,11 @@
       const rec = S.maps.days.get(d), goalNew = PLAN.dayMin[i] * 60;
       const planned = u.sum(bl.filter((b) => b.date === d), (b) => b.plannedSec);
       const extra = u.sum(leftovers.filter((o) => o.date === d), (o) => o.plannedSec);
-      const state = rec && rec.goalException && rec.goalException.planId === PLAN.id ? 'already' : rec && rec.goalSec === goalNew ? 'same' : 'apply';
+      const state = (sup && d >= SUP_FROM) || (rec && rec.goalException && rec.goalException.planId === PLAN.id) ? 'already' : rec && rec.goalSec === goalNew ? 'same' : 'apply';
       return { date: d, rec, goalNow: rec ? rec.goalSec : null, goalNew, planned, extra, total: planned + extra, diff: planned + extra - goalNew, state };
     });
     const wrec = S.maps.weeks.get(PLAN.start), wNew = TOTAL_MIN * 60;
-    const week = { rec: wrec, goalNow: wrec ? wrec.goalSec : null, goalNew: wNew, state: wrec && wrec.goalException && wrec.goalException.planId === PLAN.id ? 'already' : wrec && wrec.goalSec === wNew ? 'same' : 'apply' };
+    const week = { rec: wrec, goalNow: wrec ? wrec.goalSec : null, goalNew: wNew, state: sup || (wrec && wrec.goalException && wrec.goalException.planId === PLAN.id) ? 'already' : wrec && wrec.goalSec === wNew ? 'same' : 'apply' };
     if (!wrec) blockers.push('Registro da Semana 02 não encontrado (id ' + PLAN.start + ').');
     return { bl, items, creates, adopts: items.filter((i) => i.status === 'adopt'), exists: items.filter((i) => i.status === 'exists'), leftovers, conflicts, days, week, blockers, needsAck: leftovers.length > 0, nothing: !creates.length && days.every((d) => d.state !== 'apply') && week.state !== 'apply' };
   }
@@ -207,7 +209,8 @@
   }
 
   /* ---------- Backup completo, validado e verificado (antes de gravar o plano) ---------- */
-  async function makeBackup(setStatus) {
+  async function makeBackup(setStatus, opts) {
+    opts = opts || {};
     if (navigator.storage && navigator.storage.estimate) {
       const e = await navigator.storage.estimate();
       if (e && e.quota && e.usage != null && e.quota - e.usage < 8 * 1024 * 1024) throw new Error('Pouco espaço de armazenamento disponível no navegador (menos de 8 MB). Libere espaço antes de continuar. Nada foi gravado.');
@@ -224,7 +227,7 @@
     }
     const hash = await sha256(json);
     const stampNow = `${u.dateOf(u.now()).replace(/-/g, '')}-${u.fmtTime(u.now()).replace(':', '')}`;
-    const name = `anpd-backup-antes-semana02-${stampNow}.json`;
+    const name = `anpd-backup-${opts.file || 'antes-semana02'}-${stampNow}.json`;
     let verified = false, how = 'download';
     let handle = null;
     if (window.showSaveFilePicker) {
@@ -241,7 +244,7 @@
       u.download(name, json, 'application/json'); // o navegador não permite reler o arquivo baixado
     }
     setStatus('Criando cópia local independente…');
-    const snapId = await A.data.snapshot('antes-semana02');
+    const snapId = await A.data.snapshot(opts.snap || 'antes-semana02');
     if (!snapId) throw new Error('Não foi possível criar a cópia local de recuperação. Nada foi gravado.');
     const snaps = await A.data.listSnapshots();
     if (!snaps.some((x) => x.id === snapId && x.size > 0)) throw new Error('A cópia local de recuperação não foi confirmada. Nada foi gravado.');

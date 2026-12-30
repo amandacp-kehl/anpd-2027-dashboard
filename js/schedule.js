@@ -235,7 +235,7 @@
       return `<div class="page-head"><div><h1>Cronograma semanal</h1><p class="muted">${num ? 'Semana ' + u.pad(num) + ' · ' : ''}${u.fmtDate(ws)} a ${u.fmtDate(we)}${phase ? ' · Fase ' + phase.number : ''}</p></div>
         <div class="actions"><div class="btn-group"><a class="btn icon" href="#/cronograma/${u.addDays(ws, -7)}" aria-label="Semana anterior">${u.icon('left', 16)}</a><a class="btn" href="#/cronograma">Semana atual</a><a class="btn icon" href="#/cronograma/${u.addDays(ws, 7)}" aria-label="Próxima semana">${u.icon('right', 16)}</a></div>
         <button class="btn primary" data-action="importSchedule">${u.icon('upload', 16)} Importar cronograma</button><button class="btn" data-action="addActivity" data-date="${ws <= today && today <= we ? today : ws}">${u.icon('plus', 16)} Adicionar atividade</button><button class="btn" data-action="redistribute">${u.icon('swap', 16)} Redistribuir saldo</button></div></div>
-      ${A.planBanner ? A.planBanner(ws) : ''}
+      ${A.planBanner ? A.planBanner(ws) : ''}${A.recalBanner ? A.recalBanner(ws) : ''}
       <section class="card week-sum"><div class="stats s5">
         <div class="stat"><span class="stat-l">Meta semanal <button class="icon-btn xs" data-action="editWeekGoal" data-week="${ws}" aria-label="Editar meta semanal">${u.icon('edit', 12)}</button></span><span class="stat-v tnum">${fmtL(goal)}</span></div>
         <div class="stat"><span class="stat-l">Realizado</span><span class="stat-v tnum">${fmtL(done)}</span></div>
@@ -251,7 +251,7 @@
 
   function dayCol(d, idx, today) {
     const goal = calc.dayGoal(d), done = calc.daySec(idx, d);
-    const acts = calc.activitiesOn(d);
+    const allActs = calc.activitiesOn(d), isDef = (a) => a.deferral && a.deferral.recalId, acts = allActs.filter((a) => !isDef(a)), defActs = allActs.filter(isDef);
     const isToday = d === today, past = d < today;
     const planned = u.sum(acts.filter((a) => !['cancelled', 'postponed'].includes(a.statusOverride)), (a) => a.plannedSec);
     return `<section class="card day ${isToday ? 'today' : ''} ${past ? 'past' : ''}" aria-label="${u.weekdayName(d)} ${u.fmtDate(d)}">
@@ -259,7 +259,7 @@
         <div class="day-actions"><button class="icon-btn xs" data-action="addActivity" data-date="${d}" aria-label="Adicionar atividade em ${u.fmtDate(d)}">${u.icon('plus', 14)}</button><button class="icon-btn xs" data-action="editDayGoal" data-date="${d}" aria-label="Editar meta do dia">${u.icon('edit', 13)}</button></div></header>
       <div class="day-stats tnum"><span>Meta <b>${goal ? fmtL(goal) : '—'}</b></span><span>Feito <b>${fmtL(done)}</b></span><span>Resta <b>${fmtL(Math.max(0, goal - done))}</b></span></div>
       ${ui.bar(u.pct(done, goal), { size: 'sm', color: 'var(--green)', label: 'Progresso do dia' })}
-      <div class="day-body" data-dropzone data-date="${d}">${acts.map((a) => miniAct(a, idx)).join('') || '<p class="drop-hint">Sem atividades</p>'}</div>
+      <div class="day-body" data-dropzone data-date="${d}">${acts.map((a) => miniAct(a, idx)).join('') || '<p class="drop-hint">Sem atividades</p>'}${defActs.length ? `<details class="recal-def"><summary>${defActs.length} adiada(s)</summary>${defActs.map((a) => miniAct(a, idx)).join('')}</details>` : ''}</div>
       <footer class="day-f muted xs tnum">${acts.length ? `${acts.length} ativ. · ${fmtL(planned)} planejadas` : ''}${isToday ? ` <a class="link" href="#/hoje">Abrir Hoje</a>` : ''}</footer></section>`;
   }
   function miniAct(a, idx) {
@@ -270,7 +270,7 @@
         ${closed || i.status === 'done' ? ui.statusPill(i.status).replace('pill', 'pill xs') : `<button class="icon-btn xs ok" data-action="startActivity" data-id="${a.id}" aria-label="Iniciar ${esc(sub ? sub.name : '')}">${u.icon('play', 12)}</button>`}
         <button class="icon-btn xs" data-action="activityMenu" data-id="${a.id}" aria-label="Mais ações" aria-haspopup="menu">${u.icon('more', 14)}</button></div>
       <div class="am-t">${esc(a.topic || '—')}</div>
-      ${A.nbAdjHtml ? A.nbAdjHtml(a) : ''}
+      ${A.nbAdjHtml ? A.nbAdjHtml(a) : ''}${A.recalNoteHtml ? A.recalNoteHtml(a) : ''}
       <div class="am-f">${ui.bar(closed ? 0 : i.pct, { size: 'xs', color })}<span class="tnum">${u.fmtDur(i.actual)}/${u.fmtDur(a.plannedSec)}</span></div></article>`;
   }
   A.currentWeekParam = () => weekParam;
